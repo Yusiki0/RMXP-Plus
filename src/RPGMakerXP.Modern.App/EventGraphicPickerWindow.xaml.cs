@@ -14,6 +14,7 @@ public partial class EventGraphicPickerWindow : Window
     private static readonly int[] Directions = [2, 4, 6, 8];
     private readonly EventPageEdit _page;
     private readonly List<GraphicChoice> _graphics;
+    private readonly List<GraphicChoice> _visibleGraphics = [];
     private int _selectedPattern;
     private int _selectedDirection;
     private bool _isInitializing = true;
@@ -44,7 +45,8 @@ public partial class EventGraphicPickerWindow : Window
             _graphics.Insert(page.TileId > 0 ? 1 : 0, existingGraphic);
         }
 
-        GraphicList.ItemsSource = _graphics;
+        _visibleGraphics.AddRange(_graphics);
+        GraphicList.ItemsSource = _visibleGraphics;
         OpacitySlider.Value = Math.Clamp(page.Opacity, 0, 255);
         HueSlider.Value = Math.Clamp(page.CharacterHue, 0, 360);
         SelectComboValue(BlendTypeCombo, page.BlendType);
@@ -68,6 +70,28 @@ public partial class EventGraphicPickerWindow : Window
     }
 
     public EventPageEdit? EditedPage { get; private set; }
+
+    private void GraphicSearchInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var query = GraphicSearchInput.Text.Trim();
+        var current = GraphicList.SelectedItem as GraphicChoice;
+        var filtered = _graphics
+            .Where(graphic => graphic.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            .ToArray();
+
+        _visibleGraphics.Clear();
+        _visibleGraphics.AddRange(filtered);
+        GraphicList.Items.Refresh();
+        if (current != null && _visibleGraphics.Contains(current))
+            GraphicList.SelectedItem = current;
+        else if (_visibleGraphics.Count > 0)
+            GraphicList.SelectedIndex = 0;
+        else
+        {
+            SelectedGraphicText.Text = "Aucun charset correspondant";
+            UpdateSelectedGraphic();
+        }
+    }
 
     private void BuildFrameGrid()
     {

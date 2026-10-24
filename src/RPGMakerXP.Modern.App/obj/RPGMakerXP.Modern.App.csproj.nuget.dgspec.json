@@ -49,6 +49,12 @@
         "net8.0-windows": {
           "framework": "net8.0-windows7.0",
           "targetAlias": "net8.0-windows",
+          "dependencies": {
+            "NVorbis": {
+              "target": "Package",
+              "version": "[0.10.5, )"
+            }
+          },
           "imports": [
             "net461",
             "net462",

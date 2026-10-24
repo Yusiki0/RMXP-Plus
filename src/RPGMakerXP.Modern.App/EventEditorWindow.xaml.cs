@@ -4,7 +4,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using RPGMakerXP.Modern.Controls;
 using RPGMakerXP.Modern.Core.Models;
+using RPGMakerXP.Modern.Core.RubyMarshal;
 using RPGMakerXP.Modern.Core.Services;
 
 namespace RPGMakerXP.Modern;
@@ -522,29 +524,43 @@ public partial class EventEditorWindow : Window
                 insertionIndent = selectedCommand.Indent + 1;
         }
         var command = EventCommandRegistry.CreateDefault(code) with { Indent = insertionIndent };
-        var editor = new EventCommandEditorWindow(command, databaseNames: _databaseNames) { Owner = this };
+        var insertionIndex = selectedCommand == null
+            ? GetCommandInsertionIndex()
+            : selectedCommand.Code == 0
+                ? RawCommandIndex(CommandList.SelectedIndex)
+                : CommandList.SelectedIndex + 1 < CommandList.Items.Count
+                    ? RawCommandIndex(CommandList.SelectedIndex + 1)
+                    : GetCommandInsertionIndex();
+        if (AudioSectionForCommand(code) is { } audioSection)
+        {
+            OpenAudioCommandPicker(command, audioSection, audio =>
+            {
+                EventMapEditor.InsertCommand(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, insertionIndex, audio);
+                ReloadCommands(insertionIndex);
+            });
+            return;
+        }
+
+        var editor = new EventCommandEditorWindow(
+            command,
+            databaseNames: _databaseNames,
+            projectRoot: _projectRoot,
+            rtpPath: _assetResolver.RtpPath) { Owner = this };
         if (editor.ShowDialog() != true) return;
         try
         {
-            var index = selectedCommand == null
-                ? GetCommandInsertionIndex()
-                : selectedCommand.Code == 0
-                    ? RawCommandIndex(CommandList.SelectedIndex)
-                    : CommandList.SelectedIndex + 1 < CommandList.Items.Count
-                        ? RawCommandIndex(CommandList.SelectedIndex + 1)
-                        : GetCommandInsertionIndex();
             var edited = editor.EditedCommand ?? command;
             if (edited.Code == 111)
-                EventMapEditor.InsertConditionalBlock(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, index, edited);
+                EventMapEditor.InsertConditionalBlock(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, insertionIndex, edited);
             else if (edited.Code == 102)
-                EventMapEditor.InsertChoicesBlock(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, index, edited);
+                EventMapEditor.InsertChoicesBlock(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, insertionIndex, edited);
             else if (edited.Code == 301)
-                EventMapEditor.InsertBattleBlock(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, index, edited);
+                EventMapEditor.InsertBattleBlock(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, insertionIndex, edited);
             else if (edited.Code == 112)
-                EventMapEditor.InsertLoopBlock(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, index, edited.Indent);
+                EventMapEditor.InsertLoopBlock(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, insertionIndex, edited.Indent);
             else
-                EventMapEditor.InsertCommand(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, index, edited);
-            ReloadCommands(index);
+                EventMapEditor.InsertCommand(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, insertionIndex, edited);
+            ReloadCommands(insertionIndex);
         }
         catch (Exception ex) { ShowCommandError(ex); }
     }
@@ -564,10 +580,25 @@ public partial class EventEditorWindow : Window
         {
             var rawIndex = RawCommandIndex(CommandList.SelectedIndex);
             var original = EventMapEditor.ReadCommand(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, rawIndex);
+            if (AudioSectionForCommand(original.Code) is { } audioSection)
+            {
+                OpenAudioCommandPicker(original, audioSection, edited =>
+                {
+                    EventMapEditor.ReplaceCommand(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, rawIndex, edited);
+                    ReloadCommands(rawIndex);
+                });
+                return;
+            }
+
             var scriptText = original.Code == 355
                 ? EventMapEditor.ReadScriptText(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, rawIndex)
                 : null;
-            var editor = new EventCommandEditorWindow(original, scriptText, _databaseNames) { Owner = this };
+            var editor = new EventCommandEditorWindow(
+                original,
+                scriptText,
+                _databaseNames,
+                _projectRoot,
+                _assetResolver.RtpPath) { Owner = this };
             if (editor.ShowDialog() == true && editor.EditedCommand is { } edited)
             {
                 EventMapEditor.ReplaceCommand(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, rawIndex, edited);
@@ -576,6 +607,77 @@ public partial class EventEditorWindow : Window
         }
         catch (Exception ex) { ShowCommandError(ex); }
     }
+
+    private void OpenAudioCommandPicker(EventCommandEdit command, string section, Action<EventCommandEdit> applyEdit)
+    {
+        if (string.IsNullOrWhiteSpace(_projectRoot))
+        {
+            MessageBox.Show(this, "Aucun dossier de projet n’est disponible pour sélectionner un fichier audio.",
+                "Sélection audio", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var sourceAudio = command.Parameters.FirstOrDefault() is RubyObject { ClassName: "RPG::AudioFile" } audioObject
+            ? audioObject
+            : null;
+        var currentName = sourceAudio?.GetInstanceVariable<RubyString>("name")?.Text;
+        var currentVolume = sourceAudio?.GetInstanceVariable<RubyFixnum>("volume")?.Value ?? 100;
+        var currentTempo = sourceAudio?.GetInstanceVariable<RubyFixnum>("pitch")?.Value ?? 100;
+        if (sourceAudio is null)
+        {
+            currentName = command.Parameters.ElementAtOrDefault(0) is RubyString legacyName ? legacyName.Text : null;
+            currentVolume = command.Parameters.ElementAtOrDefault(1) is RubyFixnum legacyVolume ? legacyVolume.Value : 100;
+            currentTempo = command.Parameters.ElementAtOrDefault(2) is RubyFixnum legacyTempo ? legacyTempo.Value : 100;
+        }
+
+        var picker = new AudioFilePickerWindow(
+            section,
+            _projectRoot,
+            currentName,
+            currentVolume.ToString(CultureInfo.InvariantCulture),
+            currentTempo.ToString(CultureInfo.InvariantCulture))
+        {
+            Owner = this
+        };
+        if (picker.ShowDialog() != true || picker.SelectedAudioName is not { } selectedName ||
+            picker.SelectedVolume is not { } volume || picker.SelectedTempo is not { } tempo)
+            return;
+
+        var audioFile = new RubyObject("RPG::AudioFile");
+        if (sourceAudio is not null)
+        {
+            foreach (var pair in sourceAudio.InstanceVariables)
+                audioFile.InstanceVariables[pair.Key] = pair.Value;
+        }
+        audioFile.InstanceVariables["@name"] = new RubyString(selectedName);
+        audioFile.InstanceVariables["@volume"] = new RubyFixnum(volume);
+        audioFile.InstanceVariables["@pitch"] = new RubyFixnum(tempo);
+
+        var editedCommand = command with { Parameters = [audioFile] };
+        if (EventCommandRegistry.Validate(editedCommand) is { } validationError)
+        {
+            MessageBox.Show(this, validationError, "Paramètres audio", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            applyEdit(editedCommand);
+        }
+        catch (Exception ex)
+        {
+            ShowCommandError(ex);
+        }
+    }
+
+    private static string? AudioSectionForCommand(int code) => code switch
+    {
+        132 or 241 => "BGM",
+        133 or 249 => "ME",
+        245 => "BGS",
+        250 => "SE",
+        _ => null
+    };
 
     private void DeleteCommandButton_Click(object sender, RoutedEventArgs e) => DeleteSelectedCommand();
     private void DeleteSelectedCommand(bool confirm = true)
@@ -639,7 +741,7 @@ public partial class EventEditorWindow : Window
     private static string CommandCount(IReadOnlyList<EventCommand> commands)
     {
         var count = commands.Count(command => command.Code != 0 && !command.IsInsertionSlot);
-        return $"{count} commande(s) · double-cliquez sur la ligne vide pour ajouter";
+        return $"{count} commande(s)";
     }
 
     private int RawCommandIndex(int visibleIndex)
@@ -888,29 +990,21 @@ public partial class EventEditorWindow : Window
         int selectedId,
         string kind)
     {
-        comboBox.Items.Clear();
+        var choices = new List<KeyValuePair<int, string>>();
         if (names is not null)
         {
             foreach (var (id, name) in names.OrderBy(pair => pair.Key))
-            {
-                comboBox.Items.Add(new System.Windows.Controls.ComboBoxItem
-                {
-                    Content = $"{(string.IsNullOrWhiteSpace(name) ? kind : name)} (#{id})",
-                    Tag = id
-                });
-            }
+                choices.Add(new KeyValuePair<int, string>(id, $"{(string.IsNullOrWhiteSpace(name) ? kind : name)} (#{id})"));
         }
 
         if (names is null || !names.ContainsKey(selectedId))
-        {
-            comboBox.Items.Add(new System.Windows.Controls.ComboBoxItem
-            {
-                Content = $"{kind} #{selectedId}",
-                Tag = selectedId
-            });
-        }
+            choices.Add(new KeyValuePair<int, string>(selectedId, $"{kind} #{selectedId}"));
 
+        comboBox.ItemsSource = choices;
+        comboBox.DisplayMemberPath = nameof(KeyValuePair<int, string>.Value);
+        comboBox.SelectedValuePath = nameof(KeyValuePair<int, string>.Key);
         comboBox.SelectedValue = selectedId;
+        SearchableComboBox.Enable(comboBox, $"🔍 Rechercher un {kind.ToLowerInvariant()}...");
     }
 
     private static int ReadDatabaseChoice(System.Windows.Controls.ComboBox comboBox, string fieldName)

@@ -1,0 +1,12 @@
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\bin\AudioPickerValidation_Single\RPGMakerXP.Modern.Core.deps.json
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\bin\AudioPickerValidation_Single\RPGMakerXP.Modern.Core.dll
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\bin\AudioPickerValidation_Single\RPGMakerXP.Modern.Core.pdb
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\AudioPickerValidation_Single\net8.0\RPGMakerXP.Modern.Core.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\AudioPickerValidation_Single\net8.0\RPGMakerXP.Modern.Core.AssemblyInfoInputs.cache
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\AudioPickerValidation_Single\net8.0\RPGMakerXP.Modern.Core.AssemblyInfo.cs
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\AudioPickerValidation_Single\net8.0\RPGMakerXP.Modern.Core.csproj.CoreCompileInputs.cache
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\AudioPickerValidation_Single\net8.0\RPGMakerXP.Modern.Core.sourcelink.json
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\AudioPickerValidation_Single\net8.0\RPGMakerXP.Modern.Core.dll
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\AudioPickerValidation_Single\net8.0\refint\RPGMakerXP.Modern.Core.dll
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\AudioPickerValidation_Single\net8.0\RPGMakerXP.Modern.Core.pdb
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\AudioPickerValidation_Single\net8.0\ref\RPGMakerXP.Modern.Core.dll

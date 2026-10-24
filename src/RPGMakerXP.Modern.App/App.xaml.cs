@@ -169,6 +169,7 @@ public partial class App : Application
         SetBrush("AccentBrush", isDark ? "4EA1FF" : "2467B2");
         SetBrush("SelectionBrush", isDark ? "142A45" : "DCEBFA");
         SetBrush("HoverBrush", isDark ? "111C2A" : "E9EEF4");
+        SetBrush("ContextMenuHoverBrush", isDark ? "29435F" : "D9EAFB");
 
         Resources[SystemColors.MenuBrushKey] = new SolidColorBrush(ParseColor(isDark ? "111B29" : "F3F6FA"));
         Resources[SystemColors.MenuTextBrushKey] = new SolidColorBrush(ParseColor(isDark ? "E6EDF5" : "202B3A"));

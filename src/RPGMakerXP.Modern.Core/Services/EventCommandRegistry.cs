@@ -35,8 +35,8 @@ public static class EventCommandRegistry
             [128] = Command(128, "Armures", "Données", "[1,0,1,0]"),
             [129] = Command(129, "Membre d'équipe", "Données", "[0,1,0]"),
             [131] = Command(131, "Changer le skin", "Données", """[""]"""),
-            [132] = Command(132, "BGM de combat", "Données", """["",100,100,0]"""),
-            [133] = Command(133, "ME de victoire", "Données", """["",100,100,0]"""),
+            [132] = AudioCommand(132, "BGM de combat", "Données"),
+            [133] = AudioCommand(133, "ME de victoire", "Données"),
             [134] = Command(134, "Accès sauvegarde", "Données", "[0]"),
             [135] = Command(135, "Accès menu", "Données", "[0]"),
             [136] = Command(136, "Rencontres", "Données", "[0]"),
@@ -61,14 +61,14 @@ public static class EventCommandRegistry
             [234] = Command(234, "Teinte d'image", "Écran", "[1,[0,0,0,0],0,0]"),
             [235] = Command(235, "Effacer une image", "Écran", "[1]"),
             [236] = Command(236, "Météo", "Écran", "[0,0,0]"),
-            [241] = Command(241, "Lire BGM", "Audio", """["",100,100,0]"""),
+            [241] = AudioCommand(241, "Lire BGM", "Audio"),
             [242] = Command(242, "Fondu BGM", "Audio", "[1]"),
-            [245] = Command(245, "Lire BGS", "Audio", """["",100,100,0]"""),
+            [245] = AudioCommand(245, "Lire BGS", "Audio"),
             [246] = Command(246, "Fondu BGS", "Audio", "[1]"),
             [247] = Command(247, "Mémoriser BGM/BGS", "Audio", "[]"),
             [248] = Command(248, "Restaurer BGM/BGS", "Audio", "[]"),
-            [249] = Command(249, "Lire ME", "Audio", """["",100,100,0]"""),
-            [250] = Command(250, "Lire SE", "Audio", """["",100,100]"""),
+            [249] = AudioCommand(249, "Lire ME", "Audio"),
+            [250] = AudioCommand(250, "Lire SE", "Audio"),
             [251] = Command(251, "Arrêter SE", "Audio", "[]"),
             [301] = Command(301, "Combat", "Combat", "[0,1,false,false]"),
             [302] = Command(302, "Boutique", "Données", "[1,0,1,0]"),
@@ -116,6 +116,24 @@ public static class EventCommandRegistry
         new(code, name, category,
             () => new EventCommandEdit { Code = code, Parameters = EventCommandParameterJson.Deserialize(parameters) },
             _ => null);
+
+    private static EventCommandDefinition AudioCommand(int code, string name, string category) =>
+        new(code, name, category,
+            () =>
+            {
+                var audio = new RubyObject("RPG::AudioFile");
+                audio.InstanceVariables["@name"] = new RubyString(string.Empty);
+                audio.InstanceVariables["@volume"] = new RubyFixnum(100);
+                audio.InstanceVariables["@pitch"] = new RubyFixnum(100);
+                return new EventCommandEdit { Code = code, Parameters = [audio] };
+            },
+            command => command.Parameters.Count == 1 &&
+                       command.Parameters[0] is RubyObject { ClassName: "RPG::AudioFile" } audio &&
+                       audio.GetInstanceVariable<RubyString>("name") is not null &&
+                       audio.GetInstanceVariable<RubyFixnum>("volume") is { Value: >= 0 and <= 100 } &&
+                       audio.GetInstanceVariable<RubyFixnum>("pitch") is { Value: >= 50 and <= 150 }
+                ? null
+                : "La commande audio attend un RPG::AudioFile avec un nom, un volume entre 0 et 100 et un tempo entre 50 et 150.");
 
     private static EventCommandDefinition Text(int code, string name, string category, string text) =>
         new(code, name, category, () => new EventCommandEdit { Code = code, Parameters = [new RubyString(text)] }, c =>

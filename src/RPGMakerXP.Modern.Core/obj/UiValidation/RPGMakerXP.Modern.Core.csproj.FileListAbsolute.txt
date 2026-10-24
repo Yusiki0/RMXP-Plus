@@ -1,0 +1,12 @@
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\bin\UiValidation\RPGMakerXP.Modern.Core.deps.json
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\bin\UiValidation\RPGMakerXP.Modern.Core.dll
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\bin\UiValidation\RPGMakerXP.Modern.Core.pdb
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\UiValidation\RPGMakerXP.Modern.Core.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\UiValidation\RPGMakerXP.Modern.Core.AssemblyInfoInputs.cache
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\UiValidation\RPGMakerXP.Modern.Core.AssemblyInfo.cs
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\UiValidation\RPGMakerXP.Modern.Core.csproj.CoreCompileInputs.cache
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\UiValidation\RPGMakerXP.Modern.Core.sourcelink.json
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\UiValidation\RPGMakerXP.Modern.Core.dll
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\UiValidation\refint\RPGMakerXP.Modern.Core.dll
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\UiValidation\RPGMakerXP.Modern.Core.pdb
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.Core\obj\UiValidation\ref\RPGMakerXP.Modern.Core.dll

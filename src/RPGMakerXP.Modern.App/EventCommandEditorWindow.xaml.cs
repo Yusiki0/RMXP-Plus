@@ -8,6 +8,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Threading;
+using RPGMakerXP.Modern.Controls;
 using RPGMakerXP.Modern.Core.Models;
 using RPGMakerXP.Modern.Core.RubyMarshal;
 using RPGMakerXP.Modern.Core.Services;
@@ -24,6 +25,8 @@ public partial class EventCommandEditorWindow : Window
     private readonly List<RadioButton> _choiceCancelOptions = [];
     private readonly DispatcherTimer _highlightTimer;
     private readonly ProjectDatabaseNames? _databaseNames;
+    private readonly string? _projectRoot;
+    private readonly string? _rtpPath;
     private RubyArray? _originalChoices;
     private RubyString? _originalScript;
     private int _variableOperandType;
@@ -47,6 +50,12 @@ public partial class EventCommandEditorWindow : Window
     private ComboBox? _variableEnemyParameterInput;
     private ComboBox? _variableCharacterParameterInput;
     private ComboBox? _variableOtherInput;
+    private ComboBox? _switchSingleInput;
+    private ComboBox? _switchStartInput;
+    private ComboBox? _switchEndInput;
+    private RadioButton? _switchSingleOption;
+    private RadioButton? _switchRangeOption;
+    private RadioButton? _switchOnOption;
     private RichTextBox? _messageEditor;
     private RichTextBox? _scriptEditor;
     private ListBox? _moveCommandList;
@@ -62,7 +71,12 @@ public partial class EventCommandEditorWindow : Window
     private bool _updatingHighlight;
     public EventCommandEdit? EditedCommand { get; private set; }
 
-    public EventCommandEditorWindow(EventCommandEdit command, string? scriptText = null, ProjectDatabaseNames? databaseNames = null)
+    public EventCommandEditorWindow(
+        EventCommandEdit command,
+        string? scriptText = null,
+        ProjectDatabaseNames? databaseNames = null,
+        string? projectRoot = null,
+        string? rtpPath = null)
     {
         InitializeComponent();
         _highlightTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
@@ -75,6 +89,8 @@ public partial class EventCommandEditorWindow : Window
         Closed += (_, _) => _highlightTimer.Stop();
         _original = command;
         _databaseNames = databaseNames;
+        _projectRoot = projectRoot;
+        _rtpPath = rtpPath;
         CommandTitle.Text = EventCommandRegistry.TryGet(command.Code, out var definition) ? definition.Name : $"Commande native {command.Code}";
         CommandHint.Text = command.Code == 102
             ? "Définissez les réponses proposées et le comportement si le joueur annule."
@@ -82,8 +98,12 @@ public partial class EventCommandEditorWindow : Window
             ? "Éditez le script Ruby avec coloration syntaxique. La coloration est appliquée après une courte pause de saisie."
             : command.Code == 101
             ? "Composez le texte du message et repérez visuellement les codes de contrôle RMXP."
+            : command.Code == 231
+            ? "Choisissez une image de Pictures, réglez sa position, son zoom, son opacité et son mode de fusion."
             : command.Code == 209
             ? "Composez une route de déplacement, choisissez sa cible et configurez ses options."
+            : AudioSectionForCommand(command.Code) is { } audioSection
+            ? $"Choisissez un fichier dans Audio\\{audioSection} et réglez son volume et son tempo dans le sélecteur."
             : "Modifiez les champs ci-dessous. Les tableaux et objets sont dépliés en champs interactifs et conservent leur structure Ruby native.";
 
         if (command.Code == 102)
@@ -93,6 +113,10 @@ public partial class EventCommandEditorWindow : Window
         else if (command.Code == 101)
         {
             BuildMessageEditor(command.Parameters.FirstOrDefault() as RubyString);
+        }
+        else if (command.Code == 121)
+        {
+            BuildSwitchEditor(command);
         }
         else if (command.Code == 122)
         {
@@ -107,14 +131,21 @@ public partial class EventCommandEditorWindow : Window
         {
             BuildMoveRouteEditor(command);
         }
+        else if (command.Code == 231)
+        {
+            BuildPictureCommandEditor(command);
+        }
         else
         {
+            var commandAudioSection = AudioSectionForCommand(command.Code);
             for (var i = 0; i < command.Parameters.Count; i++)
             {
                 var node = BuildNode(command.Parameters[i], ParameterLabel(command.Code, i), 0,
-                    command.Code is 101 or 108, GetParameterChoices(command.Code, i));
+                    command.Code is 101 or 108, GetParameterChoices(command.Code, i),
+                    i == 0 ? commandAudioSection : null);
                 _parameters.Add(node);
-                FieldsPanel.Children.Add(node.Container);
+                if (commandAudioSection is null || string.IsNullOrWhiteSpace(_projectRoot) || i is not (1 or 2))
+                    FieldsPanel.Children.Add(node.Container);
             }
         }
 
@@ -126,6 +157,224 @@ public partial class EventCommandEditorWindow : Window
             _indentFields.Add(indentBox);
             indentPanel.Children.Add(indentBox);
             FieldsPanel.Children.Add(indentPanel);
+        }
+    }
+
+    private void BuildPictureCommandEditor(EventCommandEdit command)
+    {
+        RubyValue[] defaults =
+        [
+            new RubyFixnum(1), new RubyString(string.Empty), new RubyFixnum(0), new RubyFixnum(0),
+            new RubyFixnum(0), new RubyFixnum(0), new RubyFixnum(100), new RubyFixnum(100),
+            new RubyFixnum(255), new RubyFixnum(0)
+        ];
+        var pictureNodes = new List<ParameterNode>();
+        var parameterCount = Math.Max(defaults.Length, command.Parameters.Count);
+        for (var index = 0; index < parameterCount; index++)
+        {
+            var value = index < command.Parameters.Count ? command.Parameters[index] : defaults[index];
+            var node = BuildNode(
+                value,
+                ParameterLabel(command.Code, index),
+                0,
+                numericChoices: GetParameterChoices(command.Code, index));
+            _parameters.Add(node);
+            pictureNodes.Add(node);
+        }
+
+        Control GetEditor(int index)
+        {
+            var node = pictureNodes[index];
+            var editor = (Control?)node.ChoiceEditor ?? node.Editor
+                ?? throw new InvalidOperationException($"Le paramètre « {node.Label} » n’a pas de champ de saisie.");
+            if (node.Container.Child is not StackPanel panel || !panel.Children.Contains(editor))
+                throw new InvalidOperationException($"Impossible de préparer le champ « {node.Label} ».");
+            panel.Children.Remove(editor);
+            editor.MinWidth = 72;
+            editor.HorizontalAlignment = HorizontalAlignment.Stretch;
+            return editor;
+        }
+
+        TextBlock Label(string text) => new()
+        {
+            Text = text,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0),
+            FontWeight = FontWeights.SemiBold
+        };
+
+        void AddField(Grid grid, int row, int column, string text, Control editor)
+        {
+            var field = new DockPanel { Margin = new Thickness(4, 5, 8, 5) };
+            field.Children.Add(Label(text));
+            editor.MinWidth = 72;
+            DockPanel.SetDock(editor, Dock.Right);
+            field.Children.Add(editor);
+            Grid.SetRow(field, row);
+            Grid.SetColumn(field, column);
+            grid.Children.Add(field);
+        }
+
+        StackPanel CreateRadioGroup(string groupName, string title, int parameterIndex, (int Value, string Label)[] options)
+        {
+            var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            panel.Children.Add(Label(title));
+            var choiceEditor = pictureNodes[parameterIndex].ChoiceEditor
+                ?? throw new InvalidOperationException($"Le paramètre « {pictureNodes[parameterIndex].Label} » n’a pas de choix disponibles.");
+            foreach (var (value, label) in options)
+            {
+                var radio = new RadioButton
+                {
+                    Content = label,
+                    Tag = value,
+                    GroupName = groupName,
+                    IsChecked = choiceEditor.SelectedValue is long selected && selected == value,
+                    Margin = new Thickness(4, 2, 14, 2),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                radio.Checked += (_, _) => choiceEditor.SelectedValue = (long)value;
+                panel.Children.Add(radio);
+            }
+
+            if (pictureNodes[parameterIndex].Container.Child is StackPanel sourcePanel)
+                sourcePanel.Children.Remove(choiceEditor);
+            return panel;
+        }
+
+        var imagePickerButton = new Button
+        {
+            Content = "Parcourir…",
+            Margin = new Thickness(8, 0, 0, 0),
+            Padding = new Thickness(10, 4, 10, 4),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsEnabled = !string.IsNullOrWhiteSpace(_projectRoot),
+            ToolTip = string.IsNullOrWhiteSpace(_projectRoot)
+                ? "Aucun dossier de projet n’est disponible."
+                : "Choisir une image dans le dossier Pictures du projet"
+        };
+        imagePickerButton.Click += (_, _) => OpenPicturePicker(pictureNodes[1].Editor);
+        var imagePanel = new DockPanel();
+        DockPanel.SetDock(imagePickerButton, Dock.Right);
+        imagePanel.Children.Add(imagePickerButton);
+        imagePanel.Children.Add(GetEditor(1));
+
+        var header = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var pictureNumberLabel = Label("Numéro");
+        Grid.SetColumn(pictureNumberLabel, 0);
+        header.Children.Add(pictureNumberLabel);
+        var pictureNumberInput = GetEditor(0);
+        pictureNumberInput.Margin = new Thickness(4, 5, 8, 5);
+        Grid.SetColumn(pictureNumberInput, 1);
+        header.Children.Add(pictureNumberInput);
+        Grid.SetColumn(imagePanel, 3);
+        var imageLabel = Label("Image");
+        Grid.SetColumn(imageLabel, 2);
+        imagePanel.Margin = new Thickness(0, 5, 4, 5);
+        header.Children.Add(imageLabel);
+        header.Children.Add(imagePanel);
+        FieldsPanel.Children.Add(header);
+
+        var coordinatesGrid = new Grid();
+        coordinatesGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        coordinatesGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        coordinatesGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        coordinatesGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        coordinatesGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var originPanel = CreateRadioGroup(
+            "PictureOrigin",
+            "Origine de l’image",
+            2,
+            [(0, "Coin haut-gauche"), (1, "Centre")]);
+        Grid.SetColumnSpan(originPanel, 2);
+        coordinatesGrid.Children.Add(originPanel);
+
+        var coordinateModePanel = CreateRadioGroup(
+            "PictureCoordinateMode",
+            "Position",
+            3,
+            [(0, "Prédéfinies"), (1, "Par variables")]);
+        Grid.SetRow(coordinateModePanel, 1);
+        Grid.SetColumnSpan(coordinateModePanel, 2);
+        coordinatesGrid.Children.Add(coordinateModePanel);
+        AddField(coordinatesGrid, 2, 0, "X", GetEditor(4));
+        AddField(coordinatesGrid, 2, 1, "Y", GetEditor(5));
+
+        var coordinatesGroup = new GroupBox
+        {
+            Header = "Coordonnées d’affichage",
+            Content = coordinatesGrid,
+            Padding = new Thickness(10),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        FieldsPanel.Children.Add(coordinatesGroup);
+
+        var lowerGrid = new Grid();
+        lowerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        lowerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var zoomGrid = new Grid();
+        zoomGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        zoomGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        AddField(zoomGrid, 0, 0, "Largeur (%)", GetEditor(6));
+        AddField(zoomGrid, 0, 1, "Hauteur (%)", GetEditor(7));
+        var zoomGroup = new GroupBox
+        {
+            Header = "Zoom",
+            Content = zoomGrid,
+            Padding = new Thickness(8),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        Grid.SetColumn(zoomGroup, 0);
+        lowerGrid.Children.Add(zoomGroup);
+
+        var appearancePanel = new StackPanel();
+        var opacityGrid = new Grid();
+        opacityGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        opacityGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        AddField(opacityGrid, 0, 0, "Opacité", GetEditor(8));
+        appearancePanel.Children.Add(opacityGrid);
+        appearancePanel.Children.Add(Label("Mode de fusion"));
+        appearancePanel.Children.Add(GetEditor(9));
+        var appearanceGroup = new GroupBox
+        {
+            Header = "Apparence",
+            Content = appearancePanel,
+            Padding = new Thickness(8),
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        Grid.SetColumn(appearanceGroup, 1);
+        lowerGrid.Children.Add(appearanceGroup);
+        FieldsPanel.Children.Add(lowerGrid);
+
+        if (pictureNodes.Count > defaults.Length)
+        {
+            var extraFields = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            extraFields.Children.Add(new TextBlock
+            {
+                Text = "Paramètres supplémentaires",
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 0, 6)
+            });
+            foreach (var node in pictureNodes.Skip(defaults.Length))
+                extraFields.Children.Add(node.Container);
+            FieldsPanel.Children.Add(extraFields);
+        }
+
+        void OpenPicturePicker(TextBox? imageNameInput)
+        {
+            if (imageNameInput is null || string.IsNullOrWhiteSpace(_projectRoot))
+                return;
+
+            var picker = new PictureFilePickerWindow(_projectRoot, imageNameInput.Text)
+            {
+                Owner = this
+            };
+            if (picker.ShowDialog() == true && picker.SelectedPictureName is { } selectedName)
+                imageNameInput.Text = selectedName;
         }
     }
 
@@ -198,6 +447,141 @@ public partial class EventCommandEditorWindow : Window
             _choiceInputs[0].Focus();
             _choiceInputs[0].SelectAll();
         };
+    }
+
+    private void BuildSwitchEditor(EventCommandEdit command)
+    {
+        var parameters = command.Parameters;
+        var firstId = checked((int)ReadInteger(parameters.ElementAtOrDefault(0), 1));
+        var lastId = checked((int)ReadInteger(parameters.ElementAtOrDefault(1), firstId));
+        var isOn = ReadInteger(parameters.ElementAtOrDefault(2), 0) == 0;
+        var isRange = firstId != lastId;
+
+        var group = new GroupBox
+        {
+            Header = "Interrupteurs",
+            Margin = new Thickness(0, 0, 0, 10),
+            Padding = new Thickness(10)
+        };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(105) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var i = 0; i < 2; i++)
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        _switchSingleOption = new RadioButton
+        {
+            Content = "Un seul",
+            GroupName = "SwitchTarget",
+            IsChecked = !isRange,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 4, 8, 4)
+        };
+        _switchRangeOption = new RadioButton
+        {
+            Content = "Plage de",
+            GroupName = "SwitchTarget",
+            IsChecked = isRange,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 4, 8, 4)
+        };
+
+        _switchSingleInput = CreateSwitchCombo(_databaseNames?.Switches, firstId);
+        _switchStartInput = CreateSwitchCombo(_databaseNames?.Switches, firstId);
+        _switchEndInput = CreateSwitchCombo(_databaseNames?.Switches, lastId);
+        var singlePanel = new StackPanel { Orientation = Orientation.Horizontal };
+        singlePanel.Children.Add(_switchSingleInput);
+        var rangePanel = new StackPanel { Orientation = Orientation.Horizontal };
+        rangePanel.Children.Add(_switchStartInput);
+        rangePanel.Children.Add(new TextBlock
+        {
+            Text = "à",
+            Margin = new Thickness(8, 6, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        rangePanel.Children.Add(_switchEndInput);
+
+        Grid.SetRow(_switchSingleOption, 0);
+        Grid.SetRow(singlePanel, 0);
+        Grid.SetColumn(singlePanel, 1);
+        Grid.SetRow(_switchRangeOption, 1);
+        Grid.SetRow(rangePanel, 1);
+        Grid.SetColumn(rangePanel, 1);
+        grid.Children.Add(_switchSingleOption);
+        grid.Children.Add(singlePanel);
+        grid.Children.Add(_switchRangeOption);
+        grid.Children.Add(rangePanel);
+        group.Content = grid;
+        FieldsPanel.Children.Add(group);
+
+        _switchSingleOption.Checked += (_, _) => SetSwitchTargetMode(singlePanel, rangePanel);
+        _switchRangeOption.Checked += (_, _) => SetSwitchTargetMode(singlePanel, rangePanel);
+
+        var operationGroup = new GroupBox
+        {
+            Header = "Opération",
+            Padding = new Thickness(10)
+        };
+        var operationPanel = new StackPanel { Orientation = Orientation.Horizontal };
+        _switchOnOption = new RadioButton
+        {
+            Content = "Activer (ON)",
+            GroupName = "SwitchOperation",
+            IsChecked = isOn,
+            Margin = new Thickness(0, 3, 18, 3)
+        };
+        var offOption = new RadioButton
+        {
+            Content = "Désactiver (OFF)",
+            GroupName = "SwitchOperation",
+            IsChecked = !isOn,
+            Margin = new Thickness(0, 3, 8, 3)
+        };
+        operationPanel.Children.Add(_switchOnOption);
+        operationPanel.Children.Add(offOption);
+        operationGroup.Content = operationPanel;
+        FieldsPanel.Children.Add(operationGroup);
+        SetSwitchTargetMode(singlePanel, rangePanel);
+    }
+
+    private ComboBox CreateSwitchCombo(IReadOnlyDictionary<int, string>? names, int selectedId)
+    {
+        var choices = (names ?? new Dictionary<int, string>())
+            .Select(pair => new KeyValuePair<int, string>(pair.Key, $"{pair.Key:D4}: {pair.Value}"))
+            .ToList();
+        if (!choices.Any(choice => choice.Key == selectedId))
+            choices.Add(new KeyValuePair<int, string>(selectedId, $"{selectedId:D4}: Interrupteur {selectedId}"));
+        var combo = CreateIdCombo(choices, selectedId, 250);
+        SearchableComboBox.Enable(combo, "🔍 Rechercher un interrupteur...");
+        return combo;
+    }
+
+    private void SetSwitchTargetMode(Panel singlePanel, Panel rangePanel)
+    {
+        var isRange = _switchRangeOption?.IsChecked == true;
+        singlePanel.IsEnabled = !isRange;
+        rangePanel.IsEnabled = isRange;
+    }
+
+    private IReadOnlyList<RubyValue> RebuildSwitchParameters()
+    {
+        var isRange = _switchRangeOption?.IsChecked == true;
+        var selectedStart = isRange ? _switchStartInput?.SelectedValue : _switchSingleInput?.SelectedValue;
+        if (selectedStart is not int startId ||
+            (isRange && _switchEndInput?.SelectedValue is not int) ||
+            _switchOnOption?.IsChecked is null)
+            throw new ArgumentException("Sélectionnez un ou plusieurs interrupteurs et leur opération.");
+
+        var endId = isRange ? (int)_switchEndInput!.SelectedValue : startId;
+        if (startId > endId)
+            throw new ArgumentException("Le premier interrupteur doit être inférieur ou égal au dernier.");
+
+        return
+        [
+            new RubyFixnum(startId),
+            new RubyFixnum(endId),
+            new RubyFixnum(_switchOnOption.IsChecked == true ? 0 : 1)
+        ];
     }
 
     private void BuildVariableEditor(EventCommandEdit command)
@@ -383,7 +767,9 @@ public partial class EventCommandEditorWindow : Window
             .ToList();
         if (!choices.Any(choice => choice.Key == selectedId))
             choices.Add(new KeyValuePair<int, string>(selectedId, $"{selectedId:D4}: {fallbackKind} {selectedId}"));
-        return CreateIdCombo(choices, selectedId, 165);
+        var combo = CreateIdCombo(choices, selectedId, 220);
+        SearchableComboBox.Enable(combo, $"🔍 Rechercher une {fallbackKind.ToLowerInvariant()}...");
+        return combo;
     }
 
     private static ComboBox CreateNamedCombo(IReadOnlyDictionary<int, string>? names, int selectedId, string kind)
@@ -393,7 +779,9 @@ public partial class EventCommandEditorWindow : Window
             .ToList();
         if (!choices.Any(choice => choice.Key == selectedId))
             choices.Add(new KeyValuePair<int, string>(selectedId, $"{selectedId:D4}: {kind} {selectedId}"));
-        return CreateIdCombo(choices, selectedId, 220);
+        var combo = CreateIdCombo(choices, selectedId, 220);
+        SearchableComboBox.Enable(combo, $"🔍 Rechercher un {kind.ToLowerInvariant()}...");
+        return combo;
     }
 
     private static ComboBox CreateParameterCombo(IReadOnlyList<string> labels, long selected, int fallback)
@@ -1294,7 +1682,8 @@ public partial class EventCommandEditorWindow : Window
         string label,
         int depth,
         bool forceMultiline = false,
-        IReadOnlyList<KeyValuePair<long, string>>? numericChoices = null)
+        IReadOnlyList<KeyValuePair<long, string>>? numericChoices = null,
+        string? audioSection = null)
     {
         var isComplex = value is RubyArray or RubyObject or RubyStruct or RubyHash;
         var container = new Border
@@ -1330,7 +1719,30 @@ public partial class EventCommandEditorWindow : Window
         {
             case RubyString s:
                 node.Editor = new TextBox { Text = s.Text, MinHeight = 29, Padding = new Thickness(7, 4, 7, 4), AcceptsReturn = forceMultiline || s.Text.Contains('\n'), TextWrapping = forceMultiline || s.Text.Contains('\n') ? TextWrapping.Wrap : TextWrapping.NoWrap, MinWidth = 240, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-                stack.Children.Add(node.Editor);
+                if (audioSection is null)
+                {
+                    stack.Children.Add(node.Editor);
+                }
+                else
+                {
+                    var audioPanel = new DockPanel();
+                    var browseButton = new Button
+                    {
+                        Content = "Parcourir…",
+                        Margin = new Thickness(8, 0, 0, 0),
+                        Padding = new Thickness(10, 4, 10, 4),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        IsEnabled = !string.IsNullOrWhiteSpace(_projectRoot),
+                        ToolTip = string.IsNullOrWhiteSpace(_projectRoot)
+                            ? "Aucun dossier de projet n’est disponible."
+                            : $"Parcourir les fichiers Audio\\{audioSection}"
+                    };
+                    browseButton.Click += (_, _) => OpenAudioPicker(audioSection, node.Editor);
+                    DockPanel.SetDock(browseButton, Dock.Right);
+                    audioPanel.Children.Add(browseButton);
+                    audioPanel.Children.Add(node.Editor);
+                    stack.Children.Add(audioPanel);
+                }
                 break;
             case RubyFixnum n:
                 if (numericChoices != null)
@@ -1378,7 +1790,17 @@ public partial class EventCommandEditorWindow : Window
                 break;
             case RubyObject obj:
                 stack.Children.Add(new TextBlock { Text = $"Structure native · {obj.ClassName}", Foreground = Brush("#82AAFF"), FontSize = 11, Margin = new Thickness(0, 0, 0, 7) });
-                foreach (var pair in obj.InstanceVariables.OrderBy(p => p.Key, StringComparer.Ordinal)) node.NamedChildren.Add((pair.Key, BuildNode(pair.Value, FriendlyMemberName(pair.Key), depth + 1)));
+                foreach (var pair in obj.InstanceVariables.OrderBy(p => p.Key, StringComparer.Ordinal))
+                {
+                    var childAudioSection = obj.ClassName == "RPG::AudioFile" && pair.Key == "@name"
+                        ? audioSection
+                        : null;
+                    node.NamedChildren.Add((pair.Key, BuildNode(
+                        pair.Value,
+                        FriendlyMemberName(pair.Key),
+                        depth + 1,
+                        audioSection: childAudioSection)));
+                }
                 foreach (var child in node.NamedChildren) stack.Children.Add(child.Node.Container);
                 break;
             case RubyStruct structure:
@@ -1418,7 +1840,8 @@ public partial class EventCommandEditorWindow : Window
             124 => ["Action du chronomètre", "Minutes", "Secondes"],
             125 or 126 or 127 or 128 => ["Mode d’opération", "Identifiant", "Mode de quantité", "Quantité / opérande"],
             129 => ["Acteur", "Opération", "Position dans l’équipe"],
-            131 or 132 or 133 => ["Fichier / ressource", "Volume", "Tempo", "Panoramique"],
+            131 => ["Fichier de skin"],
+            132 or 133 => ["Fichier audio"],
             134 or 135 or 136 => ["Autorisation (0 : désactiver, 1 : activer)"],
             201 => ["Mode de destination", "Carte", "Mode de coordonnées", "X", "Y", "Direction", "Transition"],
             202 => ["Événement cible", "Mode de coordonnées", "X", "Y", "Direction"],
@@ -1438,9 +1861,8 @@ public partial class EventCommandEditorWindow : Window
             234 => ["Numéro d’image", "Teinte", "Durée", "Attendre la fin"],
             235 => ["Numéro d’image"],
             236 => ["Type de météo", "Puissance", "Durée"],
-            241 or 245 or 249 => ["Fichier audio", "Volume", "Tempo", "Panoramique"],
+            241 or 245 or 249 or 250 => ["Fichier audio"],
             242 or 246 => ["Durée du fondu"],
-            250 => ["Fichier audio", "Volume", "Tempo"],
             301 => ["Mode de rencontre", "Groupe d’ennemis", "Fuite autorisée", "Défaite autorisée"],
             302 => ["Objet / marchandise", "Identifiant", "Mode de prix", "Prix"],
             303 => ["Acteur", "Nombre de caractères minimum", "Nombre de caractères maximum"],
@@ -1465,6 +1887,36 @@ public partial class EventCommandEditorWindow : Window
         return labels != null && index < labels.Length ? labels[index] : $"Paramètre {index + 1}";
     }
 
+    private static string? AudioSectionForCommand(int code) => code switch
+    {
+        132 or 241 => "BGM",
+        245 => "BGS",
+        133 or 249 => "ME",
+        250 => "SE",
+        _ => null
+    };
+
+    private void OpenAudioPicker(string section, TextBox? nameInput)
+    {
+        if (nameInput is null || string.IsNullOrWhiteSpace(_projectRoot))
+            return;
+
+        var currentVolume = _parameters.ElementAtOrDefault(1)?.Editor?.Text ?? "100";
+        var currentTempo = _parameters.ElementAtOrDefault(2)?.Editor?.Text ?? "100";
+        var picker = new AudioFilePickerWindow(section, _projectRoot, nameInput.Text, currentVolume, currentTempo)
+        {
+            Owner = this
+        };
+        if (picker.ShowDialog() == true && picker.SelectedAudioName is { } selectedName)
+        {
+            nameInput.Text = selectedName;
+            if (_parameters.ElementAtOrDefault(1)?.Editor is { } volumeInput && picker.SelectedVolume is { } volume)
+                volumeInput.Text = volume.ToString(CultureInfo.InvariantCulture);
+            if (_parameters.ElementAtOrDefault(2)?.Editor is { } tempoInput && picker.SelectedTempo is { } tempo)
+                tempoInput.Text = tempo.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
     private static IReadOnlyList<KeyValuePair<long, string>>? GetParameterChoices(int code, int index)
     {
         (long Value, string Label)[]? choices = (code, index) switch
@@ -1483,6 +1935,7 @@ public partial class EventCommandEditorWindow : Window
             (207, 2) or (223, 2) or (224, 2) or (225, 3) => [(0, "Ne pas attendre"), (1, "Attendre la fin")],
             (231, 2) or (232, 2) => [(0, "Coin supérieur gauche"), (1, "Centré")],
             (231, 3) or (232, 1) => [(0, "Coordonnées directes"), (1, "Par variables")],
+            (231, 9) or (232, 9) => [(0, "Normal"), (1, "Addition"), (2, "Soustraction")],
             (236, 0) => [(0, "Aucune"), (1, "Pluie"), (2, "Tempête"), (3, "Neige")],
             (301, 0) => [(0, "Désignation directe"), (1, "Par variable")],
             (302, 2) => [(0, "Prix normal"), (1, "Prix personnalisé")],
@@ -1584,6 +2037,10 @@ public partial class EventCommandEditorWindow : Window
             if (_original.Code == 102)
             {
                 parameters = RebuildChoicesParameters();
+            }
+            else if (_original.Code == 121)
+            {
+                parameters = RebuildSwitchParameters();
             }
             else if (_original.Code == 122)
             {

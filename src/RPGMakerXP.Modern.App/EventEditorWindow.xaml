@@ -9,7 +9,8 @@
     <Window.Resources>
         <controls:EventCommandIndentWidthConverter x:Key="EventCommandIndentWidthConverter"/>
         <controls:EventCommandIndentGuidesConverter x:Key="EventCommandIndentGuidesConverter"/>
-        <Style TargetType="{x:Type ContextMenu}">
+        <Style TargetType="{x:Type ContextMenu}"
+               BasedOn="{StaticResource {x:Type ContextMenu}}">
             <Setter Property="Background" Value="{DynamicResource PanelRaisedBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
@@ -40,7 +41,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="MenuItemBorder" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                <Setter TargetName="MenuItemBorder" Property="Background" Value="{DynamicResource ContextMenuHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="MenuItemBorder" Property="Background" Value="{DynamicResource ContextMenuHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
@@ -52,11 +56,12 @@
             </Setter>
         </Style>
         <Style TargetType="{x:Type Separator}">
-            <Setter Property="Margin" Value="5,4"/>
+            <Setter Property="Margin" Value="0,3"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type Separator}">
-                        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+                        <Border Height="1" Margin="12,0,4,0"
+                                Background="{DynamicResource BorderBrush}" Opacity="0.45"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -265,8 +270,8 @@
                             <TextBlock Text="DÉCLENCHEMENT" Style="{StaticResource SectionLabelStyle}" Margin="0,0,0,6"/>
                             <ComboBox x:Name="EditTrigger" SelectedValuePath="Tag" Margin="0,2,0,0">
                                 <ComboBoxItem Content="Touche action" Tag="0"/>
-                                <ComboBoxItem Content="Contact héros" Tag="1"/>
-                                <ComboBoxItem Content="Contact événement" Tag="2"/>
+                                <ComboBoxItem Content="Contact avec le héros" Tag="1"/>
+                                <ComboBoxItem Content="Contact avec l'événement" Tag="2"/>
                                 <ComboBoxItem Content="Automatique" Tag="3"/>
                                 <ComboBoxItem Content="Processus parallèle" Tag="4"/>
                             </ComboBox>
@@ -279,27 +284,38 @@
                           Background="Transparent" ShowsPreview="True" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"/>
 
             <!-- RIGHT PANEL: COMMAND LIST -->
-            <Border Grid.Column="2" Background="{DynamicResource PanelInsetBrush}" BorderBrush="{DynamicResource ThemeColor1B2430}" BorderThickness="1" CornerRadius="6" Padding="12">
+            <Border Grid.Column="2" Background="{DynamicResource PanelInsetBrush}" BorderBrush="{DynamicResource ThemeColor344255}" BorderThickness="1" CornerRadius="6" Padding="12">
                 <DockPanel>
-                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="COMMANDES DE LA PAGE" Style="{StaticResource SectionLabelStyle}"/>
+                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,8">
+                            <TextBlock Text="CONTENU" Style="{StaticResource SectionLabelStyle}"
+                                       Foreground="{DynamicResource ThemeColorD5DFEB}"/>
                             <TextBlock x:Name="CommandCountText" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,2,0,0"/>
                         </StackPanel>
-                        <TextBlock Grid.Column="1" Text="Clic droit : options  ·  Espace : modifier"
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="Clic droit : options  ·  Espace : modifier"
                                    Foreground="{DynamicResource MutedBrush}" FontSize="10" VerticalAlignment="Center"/>
+                        <Border Grid.Row="1" Grid.ColumnSpan="2" Height="1"
+                                Background="{DynamicResource ThemeColor344255}"/>
                     </Grid>
 
                     <ListBox x:Name="CommandList" Background="Transparent" BorderThickness="0" Padding="0,4"
+                             AlternationCount="2"
+                             ItemContainerStyle="{StaticResource CommandListItemStyle}"
+                             VirtualizingPanel.IsVirtualizing="False"
                              SelectionMode="Extended"
                              MouseDoubleClick="CommandList_MouseDoubleClick"
                              PreviewMouseRightButtonDown="CommandList_PreviewMouseRightButtonDown"
                              ContextMenuOpening="CommandList_ContextMenuOpening"
                              Foreground="{DynamicResource TextBrush}"
+                             ScrollViewer.CanContentScroll="False"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <ListBox.ItemTemplate>
@@ -327,30 +343,40 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <Grid Grid.Column="1">
+                                    <Grid Grid.Column="1" Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
                                         <Border x:Name="InsertionSlot"
-                                                Background="{DynamicResource ThemeColor151E29}"
-                                                BorderBrush="{DynamicResource ThemeColor3A485B}"
-                                                BorderThickness="1"
-                                                CornerRadius="3"
-                                                MinHeight="30"
-                                                Padding="8,5"
+                                                Grid.ColumnSpan="2"
+                                                MinHeight="24"
+                                                Padding="4,2"
                                                 Visibility="Collapsed">
-                                            <TextBlock Text="＋  Double-cliquez pour ajouter une commande dans ce choix"
-                                                       Foreground="{DynamicResource ThemeColor91A0B4}"
-                                                       FontSize="11"
-                                                       FontStyle="Italic"
-                                                       VerticalAlignment="Center"/>
+                                            <DockPanel LastChildFill="True">
+                                                <TextBlock DockPanel.Dock="Left" Text="◆"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           FontSize="10" Margin="0,0,8,0"
+                                                           VerticalAlignment="Center"/>
+                                                <TextBlock Text="Double-cliquez ici pour ajouter une commande"
+                                                           Foreground="{DynamicResource MutedBrush}"
+                                                           FontSize="11" FontStyle="Italic"
+                                                           VerticalAlignment="Center"/>
+                                            </DockPanel>
                                         </Border>
-                                        <TextBlock x:Name="CommandText" Text="{Binding DisplayText}"
+                                        <TextBlock x:Name="CommandMarker" Grid.Column="0" Text="◆"
+                                                   Foreground="{DynamicResource ThemeColor8292A7}"
+                                                   FontSize="10" Margin="4,0,8,0"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CommandText" Grid.Column="1" Text="{Binding DisplayText}"
                                                    Foreground="{DynamicResource ThemeColorE2E8F0}" FontSize="12" TextWrapping="Wrap"
                                                    LineHeight="18" VerticalAlignment="Center"/>
-                                        <Border x:Name="RouteBlock" Grid.Row="1"
+                                        <Border x:Name="RouteBlock" Grid.Row="1" Grid.Column="1"
                                                 Background="{DynamicResource ThemeColor0A0E14}" CornerRadius="4"
                                                 Padding="8,6" Margin="0,6,0,2">
                                             <ItemsControl ItemsSource="{Binding RouteCommands}">
@@ -366,7 +392,7 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </Border>
-                                        <Border x:Name="ScriptBlock" Grid.Row="2"
+                                        <Border x:Name="ScriptBlock" Grid.Row="2" Grid.Column="1"
                                                 Background="{DynamicResource ThemeColor0A0E14}" CornerRadius="4"
                                                 Padding="10,8" Margin="0,6,0,2">
                                             <controls:RubySyntaxTextBlock Code="{Binding ScriptText}"
@@ -412,6 +438,7 @@
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsInsertionSlot}" Value="True">
                                         <Setter TargetName="CommandText" Property="Visibility" Value="Collapsed"/>
+                                        <Setter TargetName="CommandMarker" Property="Visibility" Value="Collapsed"/>
                                         <Setter TargetName="InsertionSlot" Property="Visibility" Value="Visible"/>
                                         <Setter TargetName="RouteBlock" Property="Visibility" Value="Collapsed"/>
                                         <Setter TargetName="ScriptBlock" Property="Visibility" Value="Collapsed"/>

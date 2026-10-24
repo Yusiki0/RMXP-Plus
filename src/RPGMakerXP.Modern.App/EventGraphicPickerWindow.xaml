@@ -24,15 +24,34 @@
             <ColumnDefinition Width="142"/>
         </Grid.ColumnDefinitions>
 
-        <ListBox x:Name="GraphicList" Grid.Row="0" Grid.Column="0"
-                 SelectionChanged="GraphicList_SelectionChanged"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <TextBlock Text="{Binding Name}" FontSize="12" Padding="2" TextTrimming="CharacterEllipsis"/>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <DockPanel Grid.Row="0" Grid.Column="0">
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                <TextBox x:Name="GraphicSearchInput"
+                         Padding="28,5,7,5"
+                         ToolTip="Rechercher un charset par son nom"
+                         TextChanged="GraphicSearchInput_TextChanged"/>
+                <Path Data="M 10.5,10.5 L 14,14 M 10.5,6.5 A 4,4 0 1 1 2.5,6.5 A 4,4 0 1 1 10.5,6.5"
+                      Width="14"
+                      Height="14"
+                      Margin="8,0,0,0"
+                      Stroke="{DynamicResource MutedBrush}"
+                      StrokeThickness="1.8"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Center"
+                      IsHitTestVisible="False"/>
+            </Grid>
+            <ListBox x:Name="GraphicList"
+                     SelectionChanged="GraphicList_SelectionChanged"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Name}" FontSize="12" Padding="2" TextTrimming="CharacterEllipsis"/>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
 
         <Border Grid.Column="2" Background="{DynamicResource PanelInsetBrush}" BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1" Padding="10">

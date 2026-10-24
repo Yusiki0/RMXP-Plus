@@ -13,6 +13,7 @@
     <SolidColorBrush x:Key="AccentBrush" Color="#4EA1FF"/>
     <SolidColorBrush x:Key="SelectionBrush" Color="#1D3557"/>
     <SolidColorBrush x:Key="HoverBrush" Color="#202B39"/>
+    <SolidColorBrush x:Key="ContextMenuHoverBrush" Color="#29435F"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.MenuBrushKey}" Color="#1D2633"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="#E6EDF5"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.MenuHighlightBrushKey}" Color="#29435F"/>
@@ -25,8 +26,151 @@
       <Setter Property="FontFamily" Value="Segoe UI"/>
     </Style>
 
+    <Style TargetType="{x:Type ContextMenu}">
+      <Setter Property="Background" Value="{DynamicResource PanelRaisedBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="4"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ContextMenu}">
+            <Border Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="5"
+                    Padding="{TemplateBinding Padding}"
+                    SnapsToDevicePixels="True">
+              <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style TargetType="{x:Type TextBlock}">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    </Style>
+
+    <Style x:Key="SearchableComboBoxStyle" TargetType="{x:Type ComboBox}">
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource PanelInsetBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Padding" Value="7,4"/>
+      <Setter Property="IsEditable" Value="True"/>
+      <Setter Property="IsTextSearchEnabled" Value="False"/>
+      <Setter Property="StaysOpenOnEdit" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ComboBox}">
+            <Grid>
+              <Border x:Name="SearchBorder"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="4"/>
+              <Grid Margin="1">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="24"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="30"/>
+                </Grid.ColumnDefinitions>
+                <Path Grid.Column="0"
+                      Data="M 10.5,10.5 L 14,14 M 10.5,6.5 A 4,4 0 1 1 2.5,6.5 A 4,4 0 1 1 10.5,6.5"
+                      Width="14"
+                      Height="14"
+                      Stroke="{DynamicResource MutedBrush}"
+                      StrokeThickness="1.8"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      IsHitTestVisible="False"/>
+                <Grid Grid.Column="1">
+                  <TextBox x:Name="PART_EditableTextBox"
+                           Text="{Binding Path=Text, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           Background="{DynamicResource PanelInsetBrush}"
+                           Foreground="{TemplateBinding Foreground}"
+                           CaretBrush="{DynamicResource TextBrush}"
+                           SelectionBrush="{DynamicResource SelectionBrush}"
+                           BorderThickness="0"
+                           Padding="{TemplateBinding Padding}"
+                           VerticalContentAlignment="Center"
+                           IsReadOnly="{TemplateBinding IsReadOnly}"
+                           Focusable="True"/>
+                  <TextBlock x:Name="SearchHint"
+                             Text="{Binding Path=Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                             Foreground="{DynamicResource MutedBrush}"
+                             Margin="{TemplateBinding Padding}"
+                             VerticalAlignment="Center"
+                             IsHitTestVisible="False"
+                             Visibility="Collapsed"/>
+                </Grid>
+                <ToggleButton x:Name="DropDownToggle"
+                              Grid.Column="2"
+                              ClickMode="Press"
+                              Focusable="False"
+                              IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                  <ToggleButton.Template>
+                    <ControlTemplate TargetType="{x:Type ToggleButton}">
+                      <Border x:Name="ToggleBorder"
+                              Background="Transparent"
+                              CornerRadius="0,4,4,0">
+                        <TextBlock Text="▾"
+                                   Foreground="{DynamicResource MutedBrush}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="ToggleBorder" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </ToggleButton.Template>
+                </ToggleButton>
+              </Grid>
+              <Popup x:Name="PART_Popup"
+                     Placement="Bottom"
+                     PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                     IsOpen="{TemplateBinding IsDropDownOpen}"
+                     AllowsTransparency="True"
+                     Focusable="False"
+                     PopupAnimation="Fade">
+                <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                        MaxHeight="320"
+                        Background="{DynamicResource PanelRaisedBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="2">
+                  <ScrollViewer CanContentScroll="True"
+                                HorizontalScrollBarVisibility="Disabled"
+                                VerticalScrollBarVisibility="Auto">
+                    <ItemsPresenter/>
+                  </ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="SearchBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              </Trigger>
+              <Trigger Property="IsDropDownOpen" Value="True">
+                <Setter TargetName="SearchBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="SearchBorder" Property="Opacity" Value="0.5"/>
+              </Trigger>
+              <Trigger Property="Text" Value="">
+                <Setter TargetName="SearchHint" Property="Visibility" Value="Visible"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
 
     <Style x:Key="BaseButtonStyle" TargetType="{x:Type Button}">
@@ -417,6 +561,7 @@
 
     <Style TargetType="{x:Type ListBoxItem}">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Padding" Value="8,6"/>
       <Setter Property="Margin" Value="1"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -424,7 +569,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type ListBoxItem}">
             <Border x:Name="ItemBorder"
-                    Background="Transparent"
+                    Background="{TemplateBinding Background}"
                     CornerRadius="5"
                     Padding="{TemplateBinding Padding}">
               <ContentPresenter/>
@@ -450,6 +595,51 @@
           </ControlTemplate>
         </Setter.Value>
       </Setter>
+    </Style>
+
+    <Style x:Key="CommandListItemStyle"
+           TargetType="{x:Type ListBoxItem}"
+           BasedOn="{StaticResource {x:Type ListBoxItem}}">
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type ListBoxItem}">
+            <Border x:Name="CommandRow"
+                    Background="{TemplateBinding Background}"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="CommandRow" Property="Background" Value="{DynamicResource HoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="CommandRow" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+              </Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsSelected" Value="True"/>
+                  <Condition Property="IsMouseOver" Value="True"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="CommandRow" Property="Background" Value="{DynamicResource ThemeColor29435F}"/>
+              </MultiTrigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.5"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding RelativeSource={RelativeSource Self}, Path=(ItemsControl.AlternationIndex)}" Value="0">
+          <Setter Property="Background" Value="{DynamicResource PanelInsetBrush}"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding RelativeSource={RelativeSource Self}, Path=(ItemsControl.AlternationIndex)}" Value="1">
+          <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+        </DataTrigger>
+      </Style.Triggers>
     </Style>
 
     <Style TargetType="{x:Type GroupBox}">
