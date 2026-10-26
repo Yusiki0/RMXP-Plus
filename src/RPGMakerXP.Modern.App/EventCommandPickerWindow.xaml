@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Choisir une commande d'événement" Width="1020" Height="700"
         MinWidth="820" MinHeight="560" WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource ThemeColor10151E}" Foreground="{DynamicResource ThemeColorE6EDF5}" FontFamily="Segoe UI"
+        Background="{DynamicResource ThemeColor10151E}" Foreground="{DynamicResource ThemeColorE6EDF5}"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <Style TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">

@@ -15,6 +15,11 @@
   <ItemGroup>
     <Resource Include="Assets\logo.png" />
     <Resource Include="Assets\side_preview.png" />
+    <Resource Include="Assets\Fonts\Outfit-Regular.ttf" />
+    <Resource Include="Assets\Fonts\Outfit-Medium.ttf" />
+    <Resource Include="Assets\Fonts\Outfit-SemiBold.ttf" />
+    <Resource Include="Assets\Fonts\Outfit-Bold.ttf" />
+    <Resource Include="Assets\Fonts\OFL.txt" />
   </ItemGroup>
 
   <ItemGroup>

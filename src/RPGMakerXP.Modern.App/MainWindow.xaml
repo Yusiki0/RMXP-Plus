@@ -7,7 +7,7 @@
         Icon="pack://application:,,,/RPGMakerXP.Modern.App;component/Assets/logo.png"
         Width="1380" Height="860" MinWidth="1024" MinHeight="680"
         WindowStartupLocation="CenterScreen" WindowState="Maximized" Background="{DynamicResource WindowBrush}"
-        TextOptions.TextFormattingMode="Display" FontFamily="Segoe UI">
+        TextOptions.TextFormattingMode="Display">
 
     <Window.Resources>
         <Style x:Key="ModernButtonStyle"
@@ -562,7 +562,7 @@
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" MaxWidth="600" HorizontalAlignment="Left">
                     <TextBlock Foreground="{DynamicResource ThemeColorF0F4F9}" FontSize="38"
-                               FontFamily="Segoe UI Variable Display" FontWeight="SemiBold" TextWrapping="Wrap">
+                               FontFamily="{StaticResource OutfitFont}" FontWeight="SemiBold" TextWrapping="Wrap">
                         <Run Text="RPG Maker XP,"/><LineBreak/><Run Text="avec un regard nouveau."/>
                     </TextBlock>
                     <TextBlock Text="Aucun projet ouvert" Foreground="{DynamicResource ThemeColorAAB7BF}" FontSize="16" Margin="0,17,0,0"/>

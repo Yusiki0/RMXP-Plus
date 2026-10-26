@@ -4,7 +4,7 @@
         xmlns:controls="clr-namespace:RPGMakerXP.Modern.Controls"
         Title="Événement" Width="1120" Height="760" MinWidth="900" MinHeight="650"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource WindowBrush}"
-        FontFamily="Segoe UI" TextOptions.TextFormattingMode="Display"
+        TextOptions.TextFormattingMode="Display"
         PreviewKeyDown="EventEditorWindow_PreviewKeyDown">
     <Window.Resources>
         <controls:EventCommandIndentWidthConverter x:Key="EventCommandIndentWidthConverter"/>

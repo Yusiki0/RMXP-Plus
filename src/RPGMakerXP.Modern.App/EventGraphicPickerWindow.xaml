@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Graphismes" Width="780" Height="610" MinWidth="700" MinHeight="540"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource WindowBrush}"
-        FontFamily="Segoe UI" ResizeMode="CanResize">
+        ResizeMode="CanResize">
     <Window.Resources>
         <Style TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
             <Setter Property="MinWidth" Value="82"/>

@@ -20,10 +20,15 @@
     <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#1D3557"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#FFFFFF"/>
 
+    <!-- ── Police globale Outfit ── -->
+    <FontFamily x:Key="OutfitFont">pack://application:,,,/Assets/Fonts/#Outfit</FontFamily>
+
     <Style TargetType="{x:Type Window}">
       <Setter Property="Background" Value="{DynamicResource WindowBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
 
     <Style TargetType="{x:Type ContextMenu}">
@@ -32,6 +37,8 @@
       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="4"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type ContextMenu}">
@@ -50,6 +57,7 @@
 
     <Style TargetType="{x:Type TextBlock}">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
     </Style>
 
     <Style x:Key="SearchableComboBoxStyle" TargetType="{x:Type ComboBox}">
@@ -62,6 +70,8 @@
       <Setter Property="IsEditable" Value="True"/>
       <Setter Property="IsTextSearchEnabled" Value="False"/>
       <Setter Property="StaysOpenOnEdit" Value="True"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type ComboBox}">
@@ -181,6 +191,8 @@
       <Setter Property="Padding" Value="12,6"/>
       <Setter Property="MinHeight" Value="30"/>
       <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -325,6 +337,8 @@
       <Setter Property="Padding" Value="9,6"/>
       <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
       <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type TextBox}">
@@ -359,6 +373,8 @@
       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="9,5"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type ComboBox}">
@@ -438,6 +454,8 @@
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
       <Setter Property="Padding" Value="9,6"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type ComboBoxItem}">
@@ -461,7 +479,9 @@
 
     <Style TargetType="{x:Type CheckBox}">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
       <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Margin" Value="0,4"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
@@ -511,6 +531,8 @@
 
     <Style TargetType="{x:Type RadioButton}">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -557,6 +579,8 @@
       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="4"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
 
     <Style TargetType="{x:Type ListBoxItem}">
@@ -565,6 +589,8 @@
       <Setter Property="Padding" Value="8,6"/>
       <Setter Property="Margin" Value="1"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type ListBoxItem}">
@@ -644,6 +670,8 @@
 
     <Style TargetType="{x:Type GroupBox}">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Padding" Value="10"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -670,6 +698,18 @@
           </ControlTemplate>
         </Setter.Value>
       </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type MenuItem}">
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <Style TargetType="{x:Type Label}">
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
 
     <Style TargetType="{x:Type Thumb}">

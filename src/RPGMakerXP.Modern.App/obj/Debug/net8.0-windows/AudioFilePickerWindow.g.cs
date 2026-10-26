@@ -147,7 +147,7 @@ namespace RPGMakerXP.Modern {
                 return;
             }
             _contentLoaded = true;
-            System.Uri resourceLocater = new System.Uri("/RPGMakerXP.Modern.App;component/audiofilepickerwindow.xaml", System.UriKind.Relative);
+            System.Uri resourceLocater = new System.Uri("/RPGMakerXP.Modern.App;V1.0.0.0;component/audiofilepickerwindow.xaml", System.UriKind.Relative);
             
             #line 1 "..\..\..\AudioFilePickerWindow.xaml"
             System.Windows.Application.LoadComponent(this, resourceLocater);

@@ -109,7 +109,8 @@ public sealed class MapCanvas : FrameworkElement
     private static readonly Brush EventBrush = CreateFrozenBrush(Color.FromArgb(70, 0, 0, 0));
     private static readonly Pen EventBorderPen = CreateFrozenPen(Color.FromRgb(255, 255, 255), 1.5);
     private static readonly Brush EventLabelBrush = CreateFrozenBrush(Color.FromArgb(220, 12, 19, 30));
-    private static readonly Typeface EventLabelTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+    private static readonly FontFamily OutfitFontFamily = new("pack://application:,,,/Assets/Fonts/#Outfit");
+    private static readonly Typeface EventLabelTypeface = new(OutfitFontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
 
     // Événements pour notifier le ViewModel / MainWindow
     public event Action<double>? ZoomChanged;
@@ -750,7 +751,7 @@ public sealed class MapCanvas : FrameworkElement
             label,
             CultureInfo.InvariantCulture,
             System.Windows.FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"),
+            new Typeface(OutfitFontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
             9,
             Brushes.White,
             1.0);

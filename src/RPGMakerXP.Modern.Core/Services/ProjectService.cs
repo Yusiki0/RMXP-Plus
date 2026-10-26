@@ -131,6 +131,22 @@ public sealed class ProjectService
             diagnostics.Add($"AVERTISSEMENT : impossible de charger les noms de la base : {ex.Message}");
         }
 
+        // Enrich database names with map titles from MapInfos for teleport / transfer selectors.
+        if (maps.Count > 0)
+        {
+            databaseNames = new ProjectDatabaseNames
+            {
+                Switches = databaseNames.Switches,
+                Variables = databaseNames.Variables,
+                Items = databaseNames.Items,
+                Weapons = databaseNames.Weapons,
+                Armors = databaseNames.Armors,
+                Skills = databaseNames.Skills,
+                States = databaseNames.States,
+                Maps = maps.ToDictionary(m => m.Id, m => m.Name)
+            };
+        }
+
         return new RpgMakerProject
         {
             RootPath = rootPath,

@@ -69,6 +69,64 @@ public partial class EventCommandEditorWindow : Window
     private RubyObject? _moveTerminator;
     private readonly List<MoveRouteCommand> _moveCommands = [];
     private bool _updatingHighlight;
+    // Specialized simple editors
+    private TextBox? _waitFramesInput;
+    private ComboBox? _selfSwitchLetterInput;
+    private RadioButton? _selfSwitchOnOption;
+    private TextBox? _numberInputVariableInput;
+    private TextBox? _numberInputDigitsInput;
+    private ComboBox? _textOptionsPositionInput;
+    private ComboBox? _textOptionsNoWindowInput;
+    private TextBox? _commonEventIdInput;
+    // Condition editor
+    private ComboBox? _conditionTypeInput;
+    private StackPanel? _conditionDetailsPanel;
+    private ComboBox? _conditionSwitchInput;
+    private RadioButton? _conditionSwitchOnOption;
+    private ComboBox? _conditionVariableInput;
+    private ComboBox? _conditionVariableOpInput;
+    private RadioButton? _conditionVarConstOption;
+    private RadioButton? _conditionVarVarOption;
+    private TextBox? _conditionVarConstInput;
+    private ComboBox? _conditionVarVarInput;
+    private ComboBox? _conditionSelfSwitchInput;
+    private RadioButton? _conditionSelfSwitchOnOption;
+    private TextBox? _conditionTimerSecondsInput;
+    private ComboBox? _conditionTimerCompareInput;
+    private TextBox? _conditionGoldAmountInput;
+    private ComboBox? _conditionGoldCompareInput;
+    private ComboBox? _conditionItemInput;
+    private TextBox? _conditionScriptInput;
+    // Transfer (201)
+    private RadioButton? _transferDirectOption;
+    private RadioButton? _transferVariableOption;
+    private ComboBox? _transferMapInput;
+    private TextBox? _transferMapVarInput;
+    private RadioButton? _transferCoordDirectOption;
+    private RadioButton? _transferCoordVarOption;
+    private TextBox? _transferXInput;
+    private TextBox? _transferYInput;
+    private TextBox? _transferXVarInput;
+    private TextBox? _transferYVarInput;
+    private ComboBox? _transferDirectionInput;
+    private ComboBox? _transferFadeInput;
+    // Party resource change 125-128
+    private ComboBox? _partyOpInput;
+    private ComboBox? _partyItemInput;
+    private RadioButton? _partyAmountConstOption;
+    private RadioButton? _partyAmountVarOption;
+    private TextBox? _partyAmountConstInput;
+    private ComboBox? _partyAmountVarInput;
+    private int _partyCommandCode;
+    // Tone / Flash 223-224
+    private Slider? _toneR, _toneG, _toneB, _toneGray;
+    private TextBlock? _tonePreview;
+    private TextBox? _toneDurationInput;
+    private CheckBox? _toneWaitCheck;
+    private Slider? _flashR, _flashG, _flashB, _flashA;
+    private TextBlock? _flashPreview;
+    private TextBox? _flashDurationInput;
+    private CheckBox? _flashWaitCheck;
     public EventCommandEdit? EditedCommand { get; private set; }
 
     public EventCommandEditorWindow(
@@ -102,6 +160,26 @@ public partial class EventCommandEditorWindow : Window
             ? "Choisissez une image de Pictures, réglez sa position, son zoom, son opacité et son mode de fusion."
             : command.Code == 209
             ? "Composez une route de déplacement, choisissez sa cible et configurez ses options."
+            : command.Code == 111
+            ? "Choisissez le type de condition et renseignez les paramètres adaptés (interrupteur, variable, argent, objet…)."
+            : command.Code == 106
+            ? "Indiquez la durée d’attente en frames (60 frames = 1 seconde à 60 FPS)."
+            : command.Code == 123
+            ? "Activez ou désactivez l’interrupteur local A, B, C ou D de cet événement."
+            : command.Code == 103
+            ? "Le joueur saisit un nombre stocké dans la variable indiquée."
+            : command.Code == 104
+            ? "Position de la fenêtre de message et affichage ou masquage du cadre."
+            : command.Code == 117
+            ? "Appelez un événement commun par son identifiant."
+            : command.Code == 201
+            ? "Choisissez la carte de destination, les coordonnées et la transition."
+            : command.Code is 125 or 126 or 127 or 128
+            ? "Augmentez ou diminuez la quantité, en valeur fixe ou via une variable."
+            : command.Code == 223
+            ? "Réglez la teinte de l’écran (R, V, B, gris) et la durée du fondu."
+            : command.Code == 224
+            ? "Réglez la couleur du flash (R, V, B, alpha) et sa durée."
             : AudioSectionForCommand(command.Code) is { } audioSection
             ? $"Choisissez un fichier dans Audio\\{audioSection} et réglez son volume et son tempo dans le sélecteur."
             : "Modifiez les champs ci-dessous. Les tableaux et objets sont dépliés en champs interactifs et conservent leur structure Ruby native.";
@@ -121,6 +199,46 @@ public partial class EventCommandEditorWindow : Window
         else if (command.Code == 122)
         {
             BuildVariableEditor(command);
+        }
+        else if (command.Code == 123)
+        {
+            BuildSelfSwitchEditor(command);
+        }
+        else if (command.Code == 106)
+        {
+            BuildWaitEditor(command);
+        }
+        else if (command.Code == 103)
+        {
+            BuildNumberInputEditor(command);
+        }
+        else if (command.Code == 104)
+        {
+            BuildTextOptionsEditor(command);
+        }
+        else if (command.Code == 117)
+        {
+            BuildCommonEventEditor(command);
+        }
+        else if (command.Code == 111)
+        {
+            BuildConditionEditor(command);
+        }
+        else if (command.Code == 201)
+        {
+            BuildTransferEditor(command);
+        }
+        else if (command.Code is 125 or 126 or 127 or 128)
+        {
+            BuildPartyResourceEditor(command);
+        }
+        else if (command.Code == 223)
+        {
+            BuildToneEditor(command);
+        }
+        else if (command.Code == 224)
+        {
+            BuildFlashEditor(command);
         }
         else if (command.Code == 355)
         {
@@ -1090,6 +1208,937 @@ public partial class EventCommandEditorWindow : Window
         return parameters;
     }
 
+
+    private void BuildWaitEditor(EventCommandEdit command)
+    {
+        var frames = ReadInteger(command.Parameters.ElementAtOrDefault(0), 20);
+        var group = new GroupBox { Header = "Attente", Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        panel.Children.Add(new TextBlock { Text = "Durée (frames)", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        _waitFramesInput = NumericInput(frames, 100);
+        panel.Children.Add(_waitFramesInput);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "≈ " + (frames / 60.0).ToString("0.##", CultureInfo.InvariantCulture) + " s (60 frames = 1 s à 60 FPS)",
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+            Opacity = 0.75
+        });
+        group.Content = panel;
+        FieldsPanel.Children.Add(group);
+    }
+
+    private IReadOnlyList<RubyValue> RebuildWaitParameters()
+    {
+        if (!long.TryParse(_waitFramesInput?.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var frames) || frames < 0)
+            throw new ArgumentException("La durée d’attente doit être un entier positif ou nul.");
+        return [new RubyFixnum(frames)];
+    }
+
+    private void BuildSelfSwitchEditor(EventCommandEdit command)
+    {
+        var letter = command.Parameters.ElementAtOrDefault(0) is RubyString s && !string.IsNullOrWhiteSpace(s.Text)
+            ? s.Text.Trim().ToUpperInvariant()
+            : "A";
+        if (letter is not ("A" or "B" or "C" or "D")) letter = "A";
+        var isOn = ReadInteger(command.Parameters.ElementAtOrDefault(1), 0) == 0;
+
+        var group = new GroupBox { Header = "Interrupteur local", Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        var panel = new StackPanel();
+        var letterRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+        letterRow.Children.Add(new TextBlock { Text = "Identifiant", VerticalAlignment = VerticalAlignment.Center, Width = 100 });
+        _selfSwitchLetterInput = new ComboBox
+        {
+            ItemsSource = new[] { "A", "B", "C", "D" },
+            SelectedItem = letter,
+            Width = 80,
+            MinHeight = 32,
+            Padding = new Thickness(6, 3, 6, 3)
+        };
+        letterRow.Children.Add(_selfSwitchLetterInput);
+        panel.Children.Add(letterRow);
+
+        var opRow = new StackPanel { Orientation = Orientation.Horizontal };
+        opRow.Children.Add(new TextBlock { Text = "Opération", VerticalAlignment = VerticalAlignment.Center, Width = 100 });
+        _selfSwitchOnOption = new RadioButton { Content = "Activer (ON)", GroupName = "SelfSwitchOp", IsChecked = isOn, Margin = new Thickness(0, 0, 16, 0) };
+        var off = new RadioButton { Content = "Désactiver (OFF)", GroupName = "SelfSwitchOp", IsChecked = !isOn };
+        opRow.Children.Add(_selfSwitchOnOption);
+        opRow.Children.Add(off);
+        panel.Children.Add(opRow);
+        group.Content = panel;
+        FieldsPanel.Children.Add(group);
+    }
+
+    private IReadOnlyList<RubyValue> RebuildSelfSwitchParameters()
+    {
+        var letter = (_selfSwitchLetterInput?.SelectedItem as string ?? "A").Trim().ToUpperInvariant();
+        if (letter is not ("A" or "B" or "C" or "D"))
+            throw new ArgumentException("L’interrupteur local doit être A, B, C ou D.");
+        var value = _selfSwitchOnOption?.IsChecked == true ? 0 : 1;
+        return [new RubyString(letter), new RubyFixnum(value)];
+    }
+
+    private void BuildNumberInputEditor(EventCommandEdit command)
+    {
+        var variableId = ReadInteger(command.Parameters.ElementAtOrDefault(0), 1);
+        var digits = ReadInteger(command.Parameters.ElementAtOrDefault(1), 1);
+        var group = new GroupBox { Header = "Saisie de nombre", Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        grid.Children.Add(new TextBlock { Text = "Variable cible", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 8, 4) });
+        _numberInputVariableInput = NumericInput(variableId, 120);
+        Grid.SetColumn(_numberInputVariableInput, 1);
+        grid.Children.Add(_numberInputVariableInput);
+
+        var digitsLabel = new TextBlock { Text = "Nombre maximal de chiffres", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 8, 4) };
+        Grid.SetRow(digitsLabel, 1);
+        grid.Children.Add(digitsLabel);
+        _numberInputDigitsInput = NumericInput(digits, 80);
+        Grid.SetRow(_numberInputDigitsInput, 1);
+        Grid.SetColumn(_numberInputDigitsInput, 1);
+        grid.Children.Add(_numberInputDigitsInput);
+
+        group.Content = grid;
+        FieldsPanel.Children.Add(group);
+        FieldsPanel.Children.Add(new TextBlock
+        {
+            Text = "La valeur saisie par le joueur sera stockée dans la variable indiquée (1 à 8 chiffres).",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75,
+            Margin = new Thickness(0, 0, 0, 8)
+        });
+    }
+
+    private IReadOnlyList<RubyValue> RebuildNumberInputParameters()
+    {
+        if (!long.TryParse(_numberInputVariableInput?.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var variableId) || variableId < 1)
+            throw new ArgumentException("L’identifiant de variable doit être un entier ≥ 1.");
+        if (!long.TryParse(_numberInputDigitsInput?.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var digits) || digits < 1 || digits > 8)
+            throw new ArgumentException("Le nombre de chiffres doit être compris entre 1 et 8.");
+        return [new RubyFixnum(variableId), new RubyFixnum(digits)];
+    }
+
+    private void BuildTextOptionsEditor(EventCommandEdit command)
+    {
+        var position = (int)ReadInteger(command.Parameters.ElementAtOrDefault(0), 0);
+        var noWindow = (int)ReadInteger(command.Parameters.ElementAtOrDefault(1), 0);
+        var group = new GroupBox { Header = "Options de texte", Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        var panel = new StackPanel();
+
+        var posRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+        posRow.Children.Add(new TextBlock { Text = "Position", Width = 120, VerticalAlignment = VerticalAlignment.Center });
+        _textOptionsPositionInput = new ComboBox
+        {
+            Width = 180,
+            MinHeight = 32,
+            Padding = new Thickness(6, 3, 6, 3),
+            ItemsSource = new[]
+            {
+                new KeyValuePair<int, string>(0, "Haut"),
+                new KeyValuePair<int, string>(1, "Milieu"),
+                new KeyValuePair<int, string>(2, "Bas")
+            },
+            DisplayMemberPath = "Value",
+            SelectedValuePath = "Key",
+            SelectedValue = position is >= 0 and <= 2 ? position : 0
+        };
+        posRow.Children.Add(_textOptionsPositionInput);
+        panel.Children.Add(posRow);
+
+        var winRow = new StackPanel { Orientation = Orientation.Horizontal };
+        winRow.Children.Add(new TextBlock { Text = "Fenêtre", Width = 120, VerticalAlignment = VerticalAlignment.Center });
+        _textOptionsNoWindowInput = new ComboBox
+        {
+            Width = 180,
+            MinHeight = 32,
+            Padding = new Thickness(6, 3, 6, 3),
+            ItemsSource = new[]
+            {
+                new KeyValuePair<int, string>(0, "Afficher la fenêtre"),
+                new KeyValuePair<int, string>(1, "Masquer la fenêtre")
+            },
+            DisplayMemberPath = "Value",
+            SelectedValuePath = "Key",
+            SelectedValue = noWindow == 1 ? 1 : 0
+        };
+        winRow.Children.Add(_textOptionsNoWindowInput);
+        panel.Children.Add(winRow);
+        group.Content = panel;
+        FieldsPanel.Children.Add(group);
+    }
+
+    private IReadOnlyList<RubyValue> RebuildTextOptionsParameters()
+    {
+        var position = _textOptionsPositionInput?.SelectedValue is int p ? p : 0;
+        var noWindow = _textOptionsNoWindowInput?.SelectedValue is int w ? w : 0;
+        return [new RubyFixnum(position), new RubyFixnum(noWindow)];
+    }
+
+    private void BuildCommonEventEditor(EventCommandEdit command)
+    {
+        var id = ReadInteger(command.Parameters.ElementAtOrDefault(0), 1);
+        var group = new GroupBox { Header = "Événement commun", Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        panel.Children.Add(new TextBlock { Text = "Identifiant", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        _commonEventIdInput = NumericInput(id, 100);
+        panel.Children.Add(_commonEventIdInput);
+        group.Content = panel;
+        FieldsPanel.Children.Add(group);
+        FieldsPanel.Children.Add(new TextBlock
+        {
+            Text = "Saisissez l’ID de l’événement commun à appeler (défini dans la base de données du projet).",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.75
+        });
+    }
+
+    private IReadOnlyList<RubyValue> RebuildCommonEventParameters()
+    {
+        if (!long.TryParse(_commonEventIdInput?.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || id < 1)
+            throw new ArgumentException("L’identifiant d’événement commun doit être un entier ≥ 1.");
+        return [new RubyFixnum(id)];
+    }
+
+    private void BuildConditionEditor(EventCommandEdit command)
+    {
+        var parameters = command.Parameters;
+        var type = (int)ReadInteger(parameters.ElementAtOrDefault(0), 0);
+
+        var typeGroup = new GroupBox { Header = "Type de condition", Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        _conditionTypeInput = new ComboBox
+        {
+            MinHeight = 32,
+            Padding = new Thickness(6, 3, 6, 3),
+            ItemsSource = new[]
+            {
+                new KeyValuePair<int, string>(0, "Interrupteur"),
+                new KeyValuePair<int, string>(1, "Variable"),
+                new KeyValuePair<int, string>(2, "Interrupteur local"),
+                new KeyValuePair<int, string>(3, "Chronomètre"),
+                new KeyValuePair<int, string>(7, "Argent"),
+                new KeyValuePair<int, string>(8, "Objet"),
+                new KeyValuePair<int, string>(12, "Script")
+            },
+            DisplayMemberPath = "Value",
+            SelectedValuePath = "Key",
+            SelectedValue = type is 0 or 1 or 2 or 3 or 7 or 8 or 12 ? type : 0
+        };
+        typeGroup.Content = _conditionTypeInput;
+        FieldsPanel.Children.Add(typeGroup);
+
+        _conditionDetailsPanel = new StackPanel();
+        FieldsPanel.Children.Add(_conditionDetailsPanel);
+
+        // Pre-create controls for each type so we can restore values
+        _conditionSwitchInput = CreateSwitchCombo(_databaseNames?.Switches, (int)ReadInteger(parameters.ElementAtOrDefault(1), 1));
+        _conditionSwitchOnOption = new RadioButton { Content = "ON", GroupName = "CondSwitch", IsChecked = ReadInteger(parameters.ElementAtOrDefault(2), 0) == 0, Margin = new Thickness(0, 0, 12, 0) };
+
+        _conditionVariableInput = CreateVariableCombo(_databaseNames?.Variables, (int)ReadInteger(parameters.ElementAtOrDefault(1), 1), "Variable");
+        _conditionVariableOpInput = new ComboBox
+        {
+            Width = 160, MinHeight = 32, Padding = new Thickness(6, 3, 6, 3),
+            ItemsSource = new[]
+            {
+                new KeyValuePair<int, string>(0, "Égal à"),
+                new KeyValuePair<int, string>(1, "Supérieur ou égal"),
+                new KeyValuePair<int, string>(2, "Inférieur ou égal"),
+                new KeyValuePair<int, string>(3, "Supérieur"),
+                new KeyValuePair<int, string>(4, "Inférieur"),
+                new KeyValuePair<int, string>(5, "Différent")
+            },
+            DisplayMemberPath = "Value", SelectedValuePath = "Key",
+            SelectedValue = (int)ReadInteger(parameters.ElementAtOrDefault(2), 0)
+        };
+        var varMode = (int)ReadInteger(parameters.ElementAtOrDefault(3), 0);
+        _conditionVarConstOption = new RadioButton { Content = "Constante", GroupName = "CondVarMode", IsChecked = varMode == 0, Margin = new Thickness(0, 0, 12, 0) };
+        _conditionVarVarOption = new RadioButton { Content = "Variable", GroupName = "CondVarMode", IsChecked = varMode == 1 };
+        _conditionVarConstInput = NumericInput(ReadInteger(parameters.ElementAtOrDefault(4), 0), 100);
+        _conditionVarVarInput = CreateVariableCombo(_databaseNames?.Variables, (int)ReadInteger(parameters.ElementAtOrDefault(4), 1), "Variable");
+
+        var selfLetter = parameters.ElementAtOrDefault(1) is RubyString ss ? ss.Text.Trim().ToUpperInvariant() : "A";
+        if (selfLetter is not ("A" or "B" or "C" or "D")) selfLetter = "A";
+        _conditionSelfSwitchInput = new ComboBox { ItemsSource = new[] { "A", "B", "C", "D" }, SelectedItem = selfLetter, Width = 80, MinHeight = 32, Padding = new Thickness(6, 3, 6, 3) };
+        _conditionSelfSwitchOnOption = new RadioButton { Content = "ON", GroupName = "CondSelf", IsChecked = ReadInteger(parameters.ElementAtOrDefault(2), 0) == 0, Margin = new Thickness(0, 0, 12, 0) };
+
+        _conditionTimerSecondsInput = NumericInput(ReadInteger(parameters.ElementAtOrDefault(1), 0), 100);
+        _conditionTimerCompareInput = new ComboBox
+        {
+            Width = 160, MinHeight = 32, Padding = new Thickness(6, 3, 6, 3),
+            ItemsSource = new[] { new KeyValuePair<int, string>(0, "≤ (au plus)"), new KeyValuePair<int, string>(1, "≥ (au moins)") },
+            DisplayMemberPath = "Value", SelectedValuePath = "Key",
+            SelectedValue = (int)ReadInteger(parameters.ElementAtOrDefault(2), 0)
+        };
+
+        _conditionGoldAmountInput = NumericInput(ReadInteger(parameters.ElementAtOrDefault(1), 0), 100);
+        _conditionGoldCompareInput = new ComboBox
+        {
+            Width = 160, MinHeight = 32, Padding = new Thickness(6, 3, 6, 3),
+            ItemsSource = new[] { new KeyValuePair<int, string>(0, "≥ (au moins)"), new KeyValuePair<int, string>(1, "≤ (au plus)") },
+            DisplayMemberPath = "Value", SelectedValuePath = "Key",
+            SelectedValue = (int)ReadInteger(parameters.ElementAtOrDefault(2), 0)
+        };
+
+        _conditionItemInput = CreateNamedCombo(_databaseNames?.Items, (int)ReadInteger(parameters.ElementAtOrDefault(1), 1), "Objet");
+        _conditionScriptInput = new TextBox
+        {
+            Text = parameters.ElementAtOrDefault(1) is RubyString script ? script.Text : string.Empty,
+            MinHeight = 60,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(8, 5, 8, 5)
+        };
+
+        _conditionTypeInput.SelectionChanged += (_, _) => RefreshConditionDetails();
+        RefreshConditionDetails();
+    }
+
+    private void RefreshConditionDetails()
+    {
+        if (_conditionDetailsPanel is null || _conditionTypeInput is null) return;
+        _conditionDetailsPanel.Children.Clear();
+        var type = _conditionTypeInput.SelectedValue is int t ? t : 0;
+        var group = new GroupBox { Header = "Paramètres", Padding = new Thickness(10) };
+        var panel = new StackPanel();
+
+        switch (type)
+        {
+            case 0: // Switch
+                panel.Children.Add(Labeled("Interrupteur", _conditionSwitchInput!));
+                var swOp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+                swOp.Children.Add(_conditionSwitchOnOption!);
+                swOp.Children.Add(new RadioButton { Content = "OFF", GroupName = "CondSwitch", IsChecked = _conditionSwitchOnOption!.IsChecked != true });
+                panel.Children.Add(swOp);
+                break;
+            case 1: // Variable
+                panel.Children.Add(Labeled("Variable", _conditionVariableInput!));
+                panel.Children.Add(Labeled("Comparaison", _conditionVariableOpInput!, 8));
+                var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 4) };
+                modeRow.Children.Add(_conditionVarConstOption!);
+                modeRow.Children.Add(_conditionVarVarOption!);
+                panel.Children.Add(modeRow);
+                panel.Children.Add(Labeled("Valeur constante", _conditionVarConstInput!, 4));
+                panel.Children.Add(Labeled("Variable source", _conditionVarVarInput!, 4));
+                void UpdateVarMode()
+                {
+                    var isConst = _conditionVarConstOption?.IsChecked == true;
+                    if (_conditionVarConstInput != null) _conditionVarConstInput.IsEnabled = isConst;
+                    if (_conditionVarVarInput != null) _conditionVarVarInput.IsEnabled = !isConst;
+                }
+                _conditionVarConstOption!.Checked += (_, _) => UpdateVarMode();
+                _conditionVarVarOption!.Checked += (_, _) => UpdateVarMode();
+                UpdateVarMode();
+                break;
+            case 2: // Self switch
+                panel.Children.Add(Labeled("Interrupteur local", _conditionSelfSwitchInput!));
+                var ssOp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+                ssOp.Children.Add(_conditionSelfSwitchOnOption!);
+                ssOp.Children.Add(new RadioButton { Content = "OFF", GroupName = "CondSelf", IsChecked = _conditionSelfSwitchOnOption!.IsChecked != true });
+                panel.Children.Add(ssOp);
+                break;
+            case 3: // Timer
+                panel.Children.Add(Labeled("Secondes", _conditionTimerSecondsInput!));
+                panel.Children.Add(Labeled("Comparaison", _conditionTimerCompareInput!, 8));
+                break;
+            case 7: // Gold
+                panel.Children.Add(Labeled("Montant", _conditionGoldAmountInput!));
+                panel.Children.Add(Labeled("Comparaison", _conditionGoldCompareInput!, 8));
+                break;
+            case 8: // Item
+                panel.Children.Add(Labeled("Objet", _conditionItemInput!));
+                break;
+            case 12: // Script
+                panel.Children.Add(new TextBlock { Text = "Expression Ruby", Margin = new Thickness(0, 0, 0, 4) });
+                panel.Children.Add(_conditionScriptInput!);
+                break;
+        }
+
+        group.Content = panel;
+        _conditionDetailsPanel.Children.Add(group);
+        _conditionDetailsPanel.Children.Add(new TextBlock
+        {
+            Text = "Types avancés (acteur, ennemi, personnage, touche, arme, armure) restent éditables via le formulaire générique si nécessaires.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.7,
+            Margin = new Thickness(0, 8, 0, 0)
+        });
+    }
+
+    private static StackPanel Labeled(string label, UIElement control, double top = 0)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, top, 0, 0) };
+        panel.Children.Add(new TextBlock { Text = label, Width = 140, VerticalAlignment = VerticalAlignment.Center });
+        panel.Children.Add(control);
+        return panel;
+    }
+
+    private IReadOnlyList<RubyValue> RebuildConditionParameters()
+    {
+        var type = _conditionTypeInput?.SelectedValue is int t ? t : 0;
+        return type switch
+        {
+            0 =>
+            [
+                new RubyFixnum(0),
+                new RubyFixnum(GetComboId(_conditionSwitchInput, 1)),
+                new RubyFixnum(_conditionSwitchOnOption?.IsChecked == true ? 0 : 1)
+            ],
+            1 =>
+            [
+                new RubyFixnum(1),
+                new RubyFixnum(GetComboId(_conditionVariableInput, 1)),
+                new RubyFixnum(_conditionVariableOpInput?.SelectedValue is int op ? op : 0),
+                new RubyFixnum(_conditionVarConstOption?.IsChecked == true ? 0 : 1),
+                _conditionVarConstOption?.IsChecked == true
+                    ? ParseFixnum(_conditionVarConstInput, "valeur constante")
+                    : new RubyFixnum(GetComboId(_conditionVarVarInput, 1))
+            ],
+            2 =>
+            [
+                new RubyFixnum(2),
+                new RubyString((_conditionSelfSwitchInput?.SelectedItem as string ?? "A").Trim().ToUpperInvariant()),
+                new RubyFixnum(_conditionSelfSwitchOnOption?.IsChecked == true ? 0 : 1)
+            ],
+            3 =>
+            [
+                new RubyFixnum(3),
+                ParseFixnum(_conditionTimerSecondsInput, "secondes"),
+                new RubyFixnum(_conditionTimerCompareInput?.SelectedValue is int tc ? tc : 0)
+            ],
+            7 =>
+            [
+                new RubyFixnum(7),
+                ParseFixnum(_conditionGoldAmountInput, "montant"),
+                new RubyFixnum(_conditionGoldCompareInput?.SelectedValue is int gc ? gc : 0)
+            ],
+            8 =>
+            [
+                new RubyFixnum(8),
+                new RubyFixnum(GetComboId(_conditionItemInput, 1))
+            ],
+            12 =>
+            [
+                new RubyFixnum(12),
+                new RubyString(_conditionScriptInput?.Text ?? string.Empty)
+            ],
+            _ => throw new ArgumentException("Type de condition non pris en charge par ce formulaire.")
+        };
+    }
+
+    private static int GetComboId(ComboBox? combo, int fallback)
+    {
+        if (combo?.SelectedValue is int id) return id;
+        if (combo?.SelectedValue is long lid) return checked((int)lid);
+        return fallback;
+    }
+
+    private static RubyFixnum ParseFixnum(TextBox? box, string label)
+    {
+        if (!long.TryParse(box?.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            throw new ArgumentException($"« {label} » doit être un entier.");
+        return new RubyFixnum(value);
+    }
+
+
+    private void BuildTransferEditor(EventCommandEdit command)
+    {
+        var p = command.Parameters;
+        var destMode = (int)ReadInteger(p.ElementAtOrDefault(0), 0);
+        var mapId = (int)ReadInteger(p.ElementAtOrDefault(1), 1);
+        var coordMode = (int)ReadInteger(p.ElementAtOrDefault(2), 0);
+        var x = ReadInteger(p.ElementAtOrDefault(3), 0);
+        var y = ReadInteger(p.ElementAtOrDefault(4), 0);
+        var dir = (int)ReadInteger(p.ElementAtOrDefault(5), 0);
+        var fade = (int)ReadInteger(p.ElementAtOrDefault(6), 0);
+
+        // Destination mode
+        var destGroup = new GroupBox { Header = "Destination", Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        var destPanel = new StackPanel();
+        var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        _transferDirectOption = new RadioButton { Content = "Désignation directe", GroupName = "TransferDest", IsChecked = destMode == 0, Margin = new Thickness(0, 0, 16, 0) };
+        _transferVariableOption = new RadioButton { Content = "Par variables", GroupName = "TransferDest", IsChecked = destMode == 1 };
+        modeRow.Children.Add(_transferDirectOption);
+        modeRow.Children.Add(_transferVariableOption);
+        destPanel.Children.Add(modeRow);
+
+        var mapRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        mapRow.Children.Add(new TextBlock { Text = "Carte", Width = 100, VerticalAlignment = VerticalAlignment.Center });
+        _transferMapInput = CreateMapCombo(_databaseNames?.Maps, mapId);
+        mapRow.Children.Add(_transferMapInput);
+        destPanel.Children.Add(mapRow);
+
+        var mapVarRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        mapVarRow.Children.Add(new TextBlock { Text = "Variable carte", Width = 100, VerticalAlignment = VerticalAlignment.Center });
+        _transferMapVarInput = NumericInput(mapId, 100);
+        mapVarRow.Children.Add(_transferMapVarInput);
+        destPanel.Children.Add(mapVarRow);
+        destGroup.Content = destPanel;
+        FieldsPanel.Children.Add(destGroup);
+
+        // Coordinates
+        var coordGroup = new GroupBox { Header = "Coordonnées", Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        var coordPanel = new StackPanel();
+        var cModeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        _transferCoordDirectOption = new RadioButton { Content = "Coordonnées directes", GroupName = "TransferCoord", IsChecked = coordMode == 0, Margin = new Thickness(0, 0, 16, 0) };
+        _transferCoordVarOption = new RadioButton { Content = "Par variables", GroupName = "TransferCoord", IsChecked = coordMode == 1 };
+        cModeRow.Children.Add(_transferCoordDirectOption);
+        cModeRow.Children.Add(_transferCoordVarOption);
+        coordPanel.Children.Add(cModeRow);
+
+        var xyRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        xyRow.Children.Add(new TextBlock { Text = "X", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        _transferXInput = NumericInput(x, 80);
+        xyRow.Children.Add(_transferXInput);
+        xyRow.Children.Add(new TextBlock { Text = "Y", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 6, 0) });
+        _transferYInput = NumericInput(y, 80);
+        xyRow.Children.Add(_transferYInput);
+        coordPanel.Children.Add(xyRow);
+
+        var xyVarRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        xyVarRow.Children.Add(new TextBlock { Text = "Var X", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        _transferXVarInput = NumericInput(x, 80);
+        xyVarRow.Children.Add(_transferXVarInput);
+        xyVarRow.Children.Add(new TextBlock { Text = "Var Y", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 6, 0) });
+        _transferYVarInput = NumericInput(y, 80);
+        xyVarRow.Children.Add(_transferYVarInput);
+        coordPanel.Children.Add(xyVarRow);
+        coordGroup.Content = coordPanel;
+        FieldsPanel.Children.Add(coordGroup);
+
+        // Direction + fade
+        var optGroup = new GroupBox { Header = "Options", Padding = new Thickness(10) };
+        var optPanel = new StackPanel();
+        var dirRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        dirRow.Children.Add(new TextBlock { Text = "Direction", Width = 100, VerticalAlignment = VerticalAlignment.Center });
+        _transferDirectionInput = new ComboBox
+        {
+            Width = 160, MinHeight = 32, Padding = new Thickness(6, 3, 6, 3),
+            ItemsSource = new[]
+            {
+                new KeyValuePair<int, string>(0, "Conserver"),
+                new KeyValuePair<int, string>(2, "Bas"),
+                new KeyValuePair<int, string>(4, "Gauche"),
+                new KeyValuePair<int, string>(6, "Droite"),
+                new KeyValuePair<int, string>(8, "Haut")
+            },
+            DisplayMemberPath = "Value", SelectedValuePath = "Key",
+            SelectedValue = dir is 0 or 2 or 4 or 6 or 8 ? dir : 0
+        };
+        dirRow.Children.Add(_transferDirectionInput);
+        optPanel.Children.Add(dirRow);
+
+        var fadeRow = new StackPanel { Orientation = Orientation.Horizontal };
+        fadeRow.Children.Add(new TextBlock { Text = "Transition", Width = 100, VerticalAlignment = VerticalAlignment.Center });
+        _transferFadeInput = new ComboBox
+        {
+            Width = 160, MinHeight = 32, Padding = new Thickness(6, 3, 6, 3),
+            ItemsSource = new[]
+            {
+                new KeyValuePair<int, string>(0, "Par défaut"),
+                new KeyValuePair<int, string>(1, "Fondu"),
+                new KeyValuePair<int, string>(2, "Aucune")
+            },
+            DisplayMemberPath = "Value", SelectedValuePath = "Key",
+            SelectedValue = fade is >= 0 and <= 2 ? fade : 0
+        };
+        fadeRow.Children.Add(_transferFadeInput);
+        optPanel.Children.Add(fadeRow);
+        optGroup.Content = optPanel;
+        FieldsPanel.Children.Add(optGroup);
+
+        void RefreshTransferModes()
+        {
+            var byVar = _transferVariableOption?.IsChecked == true;
+            if (_transferMapInput != null) _transferMapInput.IsEnabled = !byVar;
+            if (_transferMapVarInput != null) _transferMapVarInput.IsEnabled = byVar;
+            // When destination is by variables, coordinates are also by variables in classic RMXP UI,
+            // but the native parameters keep independent flags — we keep both editable.
+            var coordByVar = _transferCoordVarOption?.IsChecked == true;
+            if (_transferXInput != null) _transferXInput.IsEnabled = !coordByVar;
+            if (_transferYInput != null) _transferYInput.IsEnabled = !coordByVar;
+            if (_transferXVarInput != null) _transferXVarInput.IsEnabled = coordByVar;
+            if (_transferYVarInput != null) _transferYVarInput.IsEnabled = coordByVar;
+        }
+        _transferDirectOption.Checked += (_, _) => RefreshTransferModes();
+        _transferVariableOption.Checked += (_, _) => RefreshTransferModes();
+        _transferCoordDirectOption.Checked += (_, _) => RefreshTransferModes();
+        _transferCoordVarOption.Checked += (_, _) => RefreshTransferModes();
+        RefreshTransferModes();
+    }
+
+    private ComboBox CreateMapCombo(IReadOnlyDictionary<int, string>? names, int selectedId)
+    {
+        var choices = (names ?? new Dictionary<int, string>())
+            .OrderBy(pair => pair.Key)
+            .Select(pair => new KeyValuePair<int, string>(pair.Key, $"{pair.Key:D3}: {pair.Value}"))
+            .ToList();
+        if (!choices.Any(choice => choice.Key == selectedId))
+            choices.Add(new KeyValuePair<int, string>(selectedId, $"{selectedId:D3}: Carte {selectedId}"));
+        var combo = CreateIdCombo(choices, selectedId, 280);
+        SearchableComboBox.Enable(combo, "🔍 Rechercher une carte...");
+        return combo;
+    }
+
+    private IReadOnlyList<RubyValue> RebuildTransferParameters()
+    {
+        var destMode = _transferVariableOption?.IsChecked == true ? 1 : 0;
+        long mapValue;
+        if (destMode == 0)
+            mapValue = GetComboId(_transferMapInput, 1);
+        else
+            mapValue = ParseFixnum(_transferMapVarInput, "variable carte").Value;
+
+        var coordMode = _transferCoordVarOption?.IsChecked == true ? 1 : 0;
+        long x, y;
+        if (coordMode == 0)
+        {
+            x = ParseFixnum(_transferXInput, "X").Value;
+            y = ParseFixnum(_transferYInput, "Y").Value;
+        }
+        else
+        {
+            x = ParseFixnum(_transferXVarInput, "variable X").Value;
+            y = ParseFixnum(_transferYVarInput, "variable Y").Value;
+        }
+
+        var dir = _transferDirectionInput?.SelectedValue is int d ? d : 0;
+        var fade = _transferFadeInput?.SelectedValue is int f ? f : 0;
+        return
+        [
+            new RubyFixnum(destMode),
+            new RubyFixnum(mapValue),
+            new RubyFixnum(coordMode),
+            new RubyFixnum(x),
+            new RubyFixnum(y),
+            new RubyFixnum(dir),
+            new RubyFixnum(fade)
+        ];
+    }
+
+    private void BuildPartyResourceEditor(EventCommandEdit command)
+    {
+        _partyCommandCode = command.Code;
+        var p = command.Parameters;
+        var op = (int)ReadInteger(p.ElementAtOrDefault(0), 0);
+        var id = (int)ReadInteger(p.ElementAtOrDefault(1), 1);
+        var amountMode = (int)ReadInteger(p.ElementAtOrDefault(2), 0);
+        var amount = ReadInteger(p.ElementAtOrDefault(3), 1);
+
+        var title = command.Code switch
+        {
+            125 => "Argent",
+            126 => "Objets",
+            127 => "Armes",
+            128 => "Armures",
+            _ => "Ressource"
+        };
+        var group = new GroupBox { Header = title, Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        var panel = new StackPanel();
+
+        var opRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        opRow.Children.Add(new TextBlock { Text = "Opération", Width = 120, VerticalAlignment = VerticalAlignment.Center });
+        _partyOpInput = new ComboBox
+        {
+            Width = 160, MinHeight = 32, Padding = new Thickness(6, 3, 6, 3),
+            ItemsSource = new[]
+            {
+                new KeyValuePair<int, string>(0, "Augmenter"),
+                new KeyValuePair<int, string>(1, "Diminuer")
+            },
+            DisplayMemberPath = "Value", SelectedValuePath = "Key",
+            SelectedValue = op == 1 ? 1 : 0
+        };
+        opRow.Children.Add(_partyOpInput);
+        panel.Children.Add(opRow);
+
+        if (command.Code != 125)
+        {
+            var idRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            idRow.Children.Add(new TextBlock { Text = "Identifiant", Width = 120, VerticalAlignment = VerticalAlignment.Center });
+            IReadOnlyDictionary<int, string>? names = command.Code switch
+            {
+                126 => _databaseNames?.Items,
+                127 => _databaseNames?.Weapons,
+                128 => _databaseNames?.Armors,
+                _ => null
+            };
+            var kind = command.Code switch { 126 => "Objet", 127 => "Arme", 128 => "Armure", _ => "Élément" };
+            _partyItemInput = CreateNamedCombo(names, id, kind);
+            idRow.Children.Add(_partyItemInput);
+            panel.Children.Add(idRow);
+        }
+        else
+        {
+            // Gold has no item id in the same slot usage; keep param[1] as 0 typically but RMXP uses amount modes on later params.
+            // Native: [operation, 0, operand_type, operand] for gold in some docs — registry default [0,0,0,0]
+            // Actually RMXP gold is [operation, amount] in some versions; registry says [0,0,0,0] and ParameterLabel uses 4 params like items.
+            // Keep id field as optional numeric for gold param[1] fidelity.
+            var idRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            idRow.Children.Add(new TextBlock { Text = "Paramètre ID", Width = 120, VerticalAlignment = VerticalAlignment.Center });
+            _partyItemInput = null;
+            var goldIdBox = NumericInput(id, 100);
+            goldIdBox.Tag = "goldId";
+            goldIdBox.Name = "GoldIdBox";
+            // Store in _partyAmountConstInput temporarily? Better use a dedicated approach via Tag on panel.
+            // Use _partyItemInput as null and store gold id in a TextBox we keep via _partyAmountVarInput reuse — no.
+            // Simple: use CreateNamedCombo with empty names for gold ID field as numeric via NumericInput stored in field.
+            // We'll store gold ID in a TextBox attached to _partyItemInput alternative: use a hidden combo.
+            _partyItemInput = CreateIdCombo([new KeyValuePair<int, string>(id, id.ToString(CultureInfo.InvariantCulture))], id, 100);
+            _partyItemInput.Visibility = Visibility.Collapsed;
+            idRow.Children.Add(new TextBlock { Text = "(non utilisé pour l’argent)", Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center });
+            panel.Children.Add(idRow);
+        }
+
+        var amtModeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        amtModeRow.Children.Add(new TextBlock { Text = "Quantité", Width = 120, VerticalAlignment = VerticalAlignment.Center });
+        _partyAmountConstOption = new RadioButton { Content = "Valeur fixe", GroupName = "PartyAmt", IsChecked = amountMode == 0, Margin = new Thickness(0, 0, 12, 0) };
+        _partyAmountVarOption = new RadioButton { Content = "Variable", GroupName = "PartyAmt", IsChecked = amountMode == 1 };
+        amtModeRow.Children.Add(_partyAmountConstOption);
+        amtModeRow.Children.Add(_partyAmountVarOption);
+        panel.Children.Add(amtModeRow);
+
+        var amtRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        amtRow.Children.Add(new TextBlock { Text = "Valeur", Width = 120, VerticalAlignment = VerticalAlignment.Center });
+        _partyAmountConstInput = NumericInput(amount, 100);
+        amtRow.Children.Add(_partyAmountConstInput);
+        panel.Children.Add(amtRow);
+
+        var amtVarRow = new StackPanel { Orientation = Orientation.Horizontal };
+        amtVarRow.Children.Add(new TextBlock { Text = "Variable", Width = 120, VerticalAlignment = VerticalAlignment.Center });
+        _partyAmountVarInput = CreateVariableCombo(_databaseNames?.Variables, (int)amount, "Variable");
+        amtVarRow.Children.Add(_partyAmountVarInput);
+        panel.Children.Add(amtVarRow);
+
+        group.Content = panel;
+        FieldsPanel.Children.Add(group);
+
+        void RefreshAmt()
+        {
+            var isConst = _partyAmountConstOption?.IsChecked == true;
+            if (_partyAmountConstInput != null) _partyAmountConstInput.IsEnabled = isConst;
+            if (_partyAmountVarInput != null) _partyAmountVarInput.IsEnabled = !isConst;
+        }
+        _partyAmountConstOption.Checked += (_, _) => RefreshAmt();
+        _partyAmountVarOption.Checked += (_, _) => RefreshAmt();
+        RefreshAmt();
+    }
+
+    private IReadOnlyList<RubyValue> RebuildPartyResourceParameters()
+    {
+        var op = _partyOpInput?.SelectedValue is int o ? o : 0;
+        var id = _partyCommandCode == 125 ? 0 : GetComboId(_partyItemInput, 1);
+        var amountMode = _partyAmountVarOption?.IsChecked == true ? 1 : 0;
+        long amount = amountMode == 0
+            ? ParseFixnum(_partyAmountConstInput, "quantité").Value
+            : GetComboId(_partyAmountVarInput, 1);
+        if (amountMode == 0 && amount < 0)
+            throw new ArgumentException("La quantité doit être positive ou nulle.");
+        return [new RubyFixnum(op), new RubyFixnum(id), new RubyFixnum(amountMode), new RubyFixnum(amount)];
+    }
+
+    private void BuildToneEditor(EventCommandEdit command)
+    {
+        // Native: [duration, [r,g,b,gray], wait]  — registry default [0,[0,0,0,0],0]
+        // ParameterLabel: ["Durée", "Teinte (R, V, B, gris)", "Attendre la fin"] — order may be duration first
+        var p = command.Parameters;
+        long duration = 0;
+        double r = 0, g = 0, b = 0, gray = 0;
+        int wait = 0;
+
+        // Support both orderings seen in XP data: tone-first or duration-first
+        if (p.ElementAtOrDefault(0) is RubyArray toneArr && toneArr.Count >= 4)
+        {
+            r = ReadNumber(toneArr.Elements.ElementAtOrDefault(0), 0);
+            g = ReadNumber(toneArr.Elements.ElementAtOrDefault(1), 0);
+            b = ReadNumber(toneArr.Elements.ElementAtOrDefault(2), 0);
+            gray = ReadNumber(toneArr.Elements.ElementAtOrDefault(3), 0);
+            duration = ReadInteger(p.ElementAtOrDefault(1), 0);
+            wait = (int)ReadInteger(p.ElementAtOrDefault(2), 0);
+        }
+        else if (p.ElementAtOrDefault(1) is RubyArray toneArr2 && toneArr2.Count >= 4)
+        {
+            duration = ReadInteger(p.ElementAtOrDefault(0), 0);
+            r = ReadNumber(toneArr2.Elements.ElementAtOrDefault(0), 0);
+            g = ReadNumber(toneArr2.Elements.ElementAtOrDefault(1), 0);
+            b = ReadNumber(toneArr2.Elements.ElementAtOrDefault(2), 0);
+            gray = ReadNumber(toneArr2.Elements.ElementAtOrDefault(3), 0);
+            wait = (int)ReadInteger(p.ElementAtOrDefault(2), 0);
+        }
+        else
+        {
+            duration = ReadInteger(p.ElementAtOrDefault(0), 0);
+            wait = (int)ReadInteger(p.ElementAtOrDefault(2), 0);
+        }
+
+        var group = new GroupBox { Header = "Teinte de l’écran", Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        var panel = new StackPanel();
+        _toneR = CreateColorSlider("Rouge (−255…255)", r, -255, 255);
+        _toneG = CreateColorSlider("Vert (−255…255)", g, -255, 255);
+        _toneB = CreateColorSlider("Bleu (−255…255)", b, -255, 255);
+        _toneGray = CreateColorSlider("Gris (0…255)", gray, 0, 255);
+        panel.Children.Add(WrapSlider("Rouge", _toneR));
+        panel.Children.Add(WrapSlider("Vert", _toneG));
+        panel.Children.Add(WrapSlider("Bleu", _toneB));
+        panel.Children.Add(WrapSlider("Gris", _toneGray));
+
+        _tonePreview = new TextBlock
+        {
+            Height = 28,
+            Margin = new Thickness(0, 8, 0, 8),
+            Background = new SolidColorBrush(Color.FromRgb(40, 40, 40))
+        };
+        panel.Children.Add(_tonePreview);
+        void UpdateTonePreview()
+        {
+            if (_tonePreview is null || _toneR is null || _toneG is null || _toneB is null) return;
+            var rr = (byte)Math.Clamp(128 + (int)_toneR.Value / 2, 0, 255);
+            var gg = (byte)Math.Clamp(128 + (int)_toneG.Value / 2, 0, 255);
+            var bb = (byte)Math.Clamp(128 + (int)_toneB.Value / 2, 0, 255);
+            _tonePreview.Background = new SolidColorBrush(Color.FromRgb(rr, gg, bb));
+        }
+        _toneR.ValueChanged += (_, _) => UpdateTonePreview();
+        _toneG.ValueChanged += (_, _) => UpdateTonePreview();
+        _toneB.ValueChanged += (_, _) => UpdateTonePreview();
+        UpdateTonePreview();
+
+        var durRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 4) };
+        durRow.Children.Add(new TextBlock { Text = "Durée (frames)", Width = 120, VerticalAlignment = VerticalAlignment.Center });
+        _toneDurationInput = NumericInput(duration, 100);
+        durRow.Children.Add(_toneDurationInput);
+        panel.Children.Add(durRow);
+
+        _toneWaitCheck = new CheckBox { Content = "Attendre la fin", IsChecked = wait != 0, Margin = new Thickness(0, 6, 0, 0) };
+        panel.Children.Add(_toneWaitCheck);
+        group.Content = panel;
+        FieldsPanel.Children.Add(group);
+    }
+
+    private IReadOnlyList<RubyValue> RebuildToneParameters()
+    {
+        var duration = ParseFixnum(_toneDurationInput, "durée").Value;
+        if (duration < 0) throw new ArgumentException("La durée doit être positive ou nulle.");
+        var tone = new RubyArray();
+        tone.Elements.Add(new RubyFixnum((long)(_toneR?.Value ?? 0)));
+        tone.Elements.Add(new RubyFixnum((long)(_toneG?.Value ?? 0)));
+        tone.Elements.Add(new RubyFixnum((long)(_toneB?.Value ?? 0)));
+        tone.Elements.Add(new RubyFixnum((long)(_toneGray?.Value ?? 0)));
+        // Match registry default order: [duration, tone, wait]
+        return [new RubyFixnum(duration), tone, new RubyFixnum(_toneWaitCheck?.IsChecked == true ? 1 : 0)];
+    }
+
+    private void BuildFlashEditor(EventCommandEdit command)
+    {
+        // Native registry: [[255,255,255,255],0,0] — color, duration, wait
+        var p = command.Parameters;
+        double r = 255, g = 255, b = 255, a = 255;
+        long duration = 0;
+        int wait = 0;
+        if (p.ElementAtOrDefault(0) is RubyArray color && color.Count >= 4)
+        {
+            r = ReadNumber(color.Elements.ElementAtOrDefault(0), 255);
+            g = ReadNumber(color.Elements.ElementAtOrDefault(1), 255);
+            b = ReadNumber(color.Elements.ElementAtOrDefault(2), 255);
+            a = ReadNumber(color.Elements.ElementAtOrDefault(3), 255);
+        }
+        duration = ReadInteger(p.ElementAtOrDefault(1), 0);
+        wait = (int)ReadInteger(p.ElementAtOrDefault(2), 0);
+
+        var group = new GroupBox { Header = "Flash de l’écran", Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(10) };
+        var panel = new StackPanel();
+        _flashR = CreateColorSlider("Rouge (0…255)", r, 0, 255);
+        _flashG = CreateColorSlider("Vert (0…255)", g, 0, 255);
+        _flashB = CreateColorSlider("Bleu (0…255)", b, 0, 255);
+        _flashA = CreateColorSlider("Alpha (0…255)", a, 0, 255);
+        panel.Children.Add(WrapSlider("Rouge", _flashR));
+        panel.Children.Add(WrapSlider("Vert", _flashG));
+        panel.Children.Add(WrapSlider("Bleu", _flashB));
+        panel.Children.Add(WrapSlider("Alpha", _flashA));
+
+        _flashPreview = new TextBlock { Height = 28, Margin = new Thickness(0, 8, 0, 8) };
+        panel.Children.Add(_flashPreview);
+        void UpdateFlashPreview()
+        {
+            if (_flashPreview is null || _flashR is null || _flashG is null || _flashB is null || _flashA is null) return;
+            _flashPreview.Background = new SolidColorBrush(Color.FromArgb(
+                (byte)Math.Clamp((int)_flashA.Value, 0, 255),
+                (byte)Math.Clamp((int)_flashR.Value, 0, 255),
+                (byte)Math.Clamp((int)_flashG.Value, 0, 255),
+                (byte)Math.Clamp((int)_flashB.Value, 0, 255)));
+        }
+        _flashR.ValueChanged += (_, _) => UpdateFlashPreview();
+        _flashG.ValueChanged += (_, _) => UpdateFlashPreview();
+        _flashB.ValueChanged += (_, _) => UpdateFlashPreview();
+        _flashA.ValueChanged += (_, _) => UpdateFlashPreview();
+        UpdateFlashPreview();
+
+        var durRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 4) };
+        durRow.Children.Add(new TextBlock { Text = "Durée (frames)", Width = 120, VerticalAlignment = VerticalAlignment.Center });
+        _flashDurationInput = NumericInput(duration, 100);
+        durRow.Children.Add(_flashDurationInput);
+        panel.Children.Add(durRow);
+
+        _flashWaitCheck = new CheckBox { Content = "Attendre la fin", IsChecked = wait != 0, Margin = new Thickness(0, 6, 0, 0) };
+        panel.Children.Add(_flashWaitCheck);
+        group.Content = panel;
+        FieldsPanel.Children.Add(group);
+    }
+
+    private IReadOnlyList<RubyValue> RebuildFlashParameters()
+    {
+        var duration = ParseFixnum(_flashDurationInput, "durée").Value;
+        if (duration < 0) throw new ArgumentException("La durée doit être positive ou nulle.");
+        var color = new RubyArray();
+        color.Elements.Add(new RubyFixnum((long)(_flashR?.Value ?? 255)));
+        color.Elements.Add(new RubyFixnum((long)(_flashG?.Value ?? 255)));
+        color.Elements.Add(new RubyFixnum((long)(_flashB?.Value ?? 255)));
+        color.Elements.Add(new RubyFixnum((long)(_flashA?.Value ?? 255)));
+        return [color, new RubyFixnum(duration), new RubyFixnum(_flashWaitCheck?.IsChecked == true ? 1 : 0)];
+    }
+
+    private static Slider CreateColorSlider(string tooltip, double value, double min, double max) =>
+        new()
+        {
+            Minimum = min,
+            Maximum = max,
+            Value = Math.Clamp(value, min, max),
+            Width = 220,
+            TickFrequency = 1,
+            IsSnapToTickEnabled = true,
+            ToolTip = tooltip,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+    private static StackPanel WrapSlider(string label, Slider slider)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
+        row.Children.Add(new TextBlock { Text = label, Width = 60, VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(slider);
+        var valueLabel = new TextBlock
+        {
+            Width = 40,
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Text = ((int)slider.Value).ToString(CultureInfo.InvariantCulture)
+        };
+        slider.ValueChanged += (_, _) => valueLabel.Text = ((int)slider.Value).ToString(CultureInfo.InvariantCulture);
+        row.Children.Add(valueLabel);
+        return row;
+    }
+
+    private static double ReadNumber(RubyValue? value, double fallback) =>
+        value switch
+        {
+            RubyFixnum n => n.Value,
+            RubyFloat f => f.Value,
+            _ => fallback
+        };
+
+
+
     private void BuildMessageEditor(RubyString? original)
     {
         var panel = new StackPanel();
@@ -1564,7 +2613,7 @@ public partial class EventCommandEditorWindow : Window
             ResizeMode = ResizeMode.NoResize,
             Background = Brush("#10151E"),
             Foreground = Brush("#E6EDF5"),
-            FontFamily = new FontFamily("Segoe UI")
+            FontFamily = new FontFamily("pack://application:,,,/Assets/Fonts/#Outfit")
         };
         var layout = new Grid { Margin = new Thickness(18) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -2045,6 +3094,46 @@ public partial class EventCommandEditorWindow : Window
             else if (_original.Code == 122)
             {
                 parameters = RebuildVariableParameters();
+            }
+            else if (_original.Code == 123)
+            {
+                parameters = RebuildSelfSwitchParameters();
+            }
+            else if (_original.Code == 106)
+            {
+                parameters = RebuildWaitParameters();
+            }
+            else if (_original.Code == 103)
+            {
+                parameters = RebuildNumberInputParameters();
+            }
+            else if (_original.Code == 104)
+            {
+                parameters = RebuildTextOptionsParameters();
+            }
+            else if (_original.Code == 117)
+            {
+                parameters = RebuildCommonEventParameters();
+            }
+            else if (_original.Code == 111)
+            {
+                parameters = RebuildConditionParameters();
+            }
+            else if (_original.Code == 201)
+            {
+                parameters = RebuildTransferParameters();
+            }
+            else if (_original.Code is 125 or 126 or 127 or 128)
+            {
+                parameters = RebuildPartyResourceParameters();
+            }
+            else if (_original.Code == 223)
+            {
+                parameters = RebuildToneParameters();
+            }
+            else if (_original.Code == 224)
+            {
+                parameters = RebuildFlashParameters();
             }
             else if (_messageEditor != null)
             {
