@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Diagnostics;
 using System.Windows;
@@ -24,25 +24,30 @@ public sealed class MapCanvas : FrameworkElement
     // The chunk cache keeps recently visited chunks alive while detaching off-screen visuals.
     private const int ChunkTileSize = 32;
     private const int MaxCachedChunksPerLayer = 128;
-    private const double OverviewCacheZoomThreshold = 0.2;
     private const double SimplifiedEventsZoomThreshold = 0.15;
     private const double ChunkBuildBudgetMilliseconds = 4;
 
     private readonly VisualCollection _visuals;
     private readonly ContainerVisual _mapContainer;
 
-    private readonly ContainerVisual _layer1Visual = new();
-    private readonly ContainerVisual _layer2Visual = new();
-    private readonly ContainerVisual _layer3Visual = new();
-    private readonly Dictionary<(int X, int Y), DrawingVisual?>[] _layerChunks = [new(), new(), new()];
-    private readonly HashSet<(int X, int Y)>[] _attachedChunkKeys = [new(), new(), new()];
-    private readonly (int StartX, int EndX, int StartY, int EndY)?[] _lastVisibleChunkRanges = new (int, int, int, int)?[3];
-    private readonly bool[] _lastVisibleLayerStates = new bool[3];
+    // Couche unique unifiée pour le rendu des tuiles (les 3 couches RPG Maker XP regroupées)
+    private readonly ContainerVisual _tilesVisual = new();
+    private readonly Dictionary<(int X, int Y), DrawingVisual?> _tileChunks = new();
+    private readonly HashSet<(int X, int Y)> _attachedChunkKeys = [];
+    private (int StartX, int EndX, int StartY, int EndY)? _lastVisibleChunkRange;
+    private bool _lastVisibleTileState;
     private readonly Queue<ChunkBuildRequest> _pendingChunkBuilds = new();
-    private readonly HashSet<(int Version, int Layer, int X, int Y)> _queuedChunkBuilds = [];
+    private readonly HashSet<(int Version, int X, int Y)> _queuedChunkBuilds = [];
     private readonly DrawingVisual _eventsVisual = new();
     private readonly DrawingVisual _gridVisual = new();
+    private StreamGeometry? _cachedGridGeometry;
+    private StreamGeometry? _cachedMapBorderGeometry;
+    private int _cachedGridWidth = -1;
+    private int _cachedGridHeight = -1;
+    private bool _gridVisualHasContent;
     private readonly DrawingVisual _selectionVisual = new();
+    private readonly DrawingVisual _hoverVisual = new();
+    private readonly TranslateTransform _hoverTransform = new();
 
     private readonly MatrixTransform _matrixTransform = new();
     private bool _simplifiedEventsActive;
@@ -81,6 +86,7 @@ public sealed class MapCanvas : FrameworkElement
     private readonly DispatcherTimer _chunkBuildTimer;
     private double _currentZoom = 1.0;
     private int _mapVersion;
+    private bool _initialRenderPending;
     private MapEvent? _draggedEvent;
     private Point? _draggedEventPosition;
     private Point? _draggedEventStartPosition;
@@ -90,20 +96,17 @@ public sealed class MapCanvas : FrameworkElement
     private Point? _hoveredTile;
     private Point? _selectedTile;
     private DispatcherOperation? _hoverUpdateOperation;
-    private bool _selectionRedrawPending;
-    private bool _hoverInfoUpdatePending;
     private (int X, int Y, short L1, short L2, short L3)? _pendingHoverInfo;
 
     // Visibilité
-    private bool _showLayer1 = true;
-    private bool _showLayer2 = true;
-    private bool _showLayer3 = true;
+    private bool _showTiles = true;
     private bool _showEvents = true;
     private bool _showGrid = true;
 
     private static readonly Pen HoverPen = CreateFrozenPen(Color.FromArgb(180, 250, 204, 21), 1.5);
     private static readonly Pen SelectionPen = CreateFrozenPen(Color.FromArgb(240, 239, 68, 68), 2);
-    private static readonly Pen GridPen = CreateFrozenPen(Color.FromRgb(0, 0, 0), 1.0);
+    // Keep the grid neutral so it stays consistent across light and dark themes.
+    private static readonly Pen GridPen = CreateFrozenPen(Color.FromArgb(72, 128, 128, 128), 0.6);
     private static readonly Pen MapBorderPen = CreateFrozenPen(Color.FromRgb(59, 130, 246), 2);
     private static readonly Brush SelectionBrush = CreateFrozenBrush(Color.FromArgb(40, 239, 68, 68));
     private static readonly Brush EventBrush = CreateFrozenBrush(Color.FromArgb(70, 0, 0, 0));
@@ -114,6 +117,7 @@ public sealed class MapCanvas : FrameworkElement
 
     // Événements pour notifier le ViewModel / MainWindow
     public event Action<double>? ZoomChanged;
+    public event Action? InitialRenderCompleted;
     public event Action<int, int, short, short, short>? TileHovered;
     public event Action<int, int, short, short, short>? TileClicked;
     public event Action<MapEvent>? EventSelected;
@@ -140,22 +144,29 @@ public sealed class MapCanvas : FrameworkElement
         RedrawSelection();
     }
 
+    public bool ShowTiles
+    {
+        get => _showTiles;
+        set { if (_showTiles == value) return; _showTiles = value; RefreshVisibleChunks(); }
+    }
+
+    // Propriétés de rétro-compatibilité
     public bool ShowLayer1
     {
-        get => _showLayer1;
-        set { if (_showLayer1 == value) return; _showLayer1 = value; RefreshVisibleChunks(1); }
+        get => _showTiles;
+        set => ShowTiles = value;
     }
 
     public bool ShowLayer2
     {
-        get => _showLayer2;
-        set { if (_showLayer2 == value) return; _showLayer2 = value; RefreshVisibleChunks(2); }
+        get => _showTiles;
+        set => ShowTiles = value;
     }
 
     public bool ShowLayer3
     {
-        get => _showLayer3;
-        set { if (_showLayer3 == value) return; _showLayer3 = value; RefreshVisibleChunks(3); }
+        get => _showTiles;
+        set => ShowTiles = value;
     }
 
     public bool ShowEvents
@@ -181,15 +192,15 @@ public sealed class MapCanvas : FrameworkElement
         };
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
         RenderOptions.SetBitmapScalingMode(_mapContainer, BitmapScalingMode.NearestNeighbor);
-        RenderOptions.SetEdgeMode(_gridVisual, EdgeMode.Aliased);
         SnapsToDevicePixels = true;
 
-        _mapContainer.Children.Add(_layer1Visual);
-        _mapContainer.Children.Add(_layer2Visual);
-        _mapContainer.Children.Add(_layer3Visual);
+        _hoverVisual.Transform = _hoverTransform;
+        _mapContainer.Children.Add(_tilesVisual);
         _mapContainer.Children.Add(_eventsVisual);
         _mapContainer.Children.Add(_gridVisual);
         _mapContainer.Children.Add(_selectionVisual);
+        _mapContainer.Children.Add(_hoverVisual);
+        InitHoverVisual();
 
         _visuals = new VisualCollection(this) { _mapContainer };
         _zoomSettleTimer = new DispatcherTimer(DispatcherPriority.Background)
@@ -224,6 +235,7 @@ public sealed class MapCanvas : FrameworkElement
                 RefreshVisibleChunks();
                 RedrawGrid();
             }
+            CompleteInitialRenderIfReady();
         };
     }
 
@@ -233,6 +245,7 @@ public sealed class MapCanvas : FrameworkElement
     public void UnloadMap()
     {
         ++_mapVersion;
+        _initialRenderPending = false;
         _chunkBuildTimer.Stop();
         _pendingChunkBuilds.Clear();
         _queuedChunkBuilds.Clear();
@@ -246,14 +259,11 @@ public sealed class MapCanvas : FrameworkElement
         _tilesetTileCache.Clear();
         _eventGraphicCache.Clear();
         _autotileCache.Clear();
-        foreach (var layer in new[] { _layer1Visual, _layer2Visual, _layer3Visual })
-            layer.Children.Clear();
-        foreach (var chunks in _layerChunks)
-            chunks.Clear();
-        foreach (var attached in _attachedChunkKeys)
-            attached.Clear();
-        Array.Clear(_lastVisibleChunkRanges);
-        Array.Clear(_lastVisibleLayerStates);
+        _tilesVisual.Children.Clear();
+        _tileChunks.Clear();
+        _attachedChunkKeys.Clear();
+        _lastVisibleChunkRange = null;
+        _lastVisibleTileState = false;
 
         using (_eventsVisual.RenderOpen()) { }
         using (_gridVisual.RenderOpen()) { }
@@ -263,6 +273,7 @@ public sealed class MapCanvas : FrameworkElement
         _currentZoom = 1.0;
         _hoveredTile = null;
         _selectedTile = null;
+        UpdateHoverTilePosition(null, null);
         _draggedEvent = null;
         _draggedEventPosition = null;
         _draggedEventStartPosition = null;
@@ -270,8 +281,6 @@ public sealed class MapCanvas : FrameworkElement
         _simplifiedEventsActive = false;
         _hoverUpdateOperation?.Abort();
         _hoverUpdateOperation = null;
-        _selectionRedrawPending = false;
-        _hoverInfoUpdatePending = false;
         _pendingHoverInfo = null;
         _isPanning = false;
         _pendingPanOffset = default;
@@ -291,9 +300,14 @@ public sealed class MapCanvas : FrameworkElement
         ZoomChanged?.Invoke(_currentZoom);
     }
 
-    public void LoadMap(MapData map, TilesetData? tileset, AssetResolver resolver)
+    public void LoadMap(
+        MapData map,
+        TilesetData? tileset,
+        AssetResolver resolver,
+        IReadOnlyDictionary<int, EventEdit> eventEdits)
     {
         ++_mapVersion;
+        _initialRenderPending = true;
         _chunkBuildTimer.Stop();
         _pendingChunkBuilds.Clear();
         _queuedChunkBuilds.Clear();
@@ -301,19 +315,19 @@ public sealed class MapCanvas : FrameworkElement
         _mapHasTiles = HasTiles(map);
         _tilesetData = tileset;
         _assetResolver = resolver;
+        _eventEdits = eventEdits;
         _missingAssets.Clear();
 
         LoadGraphics();
 
-        RedrawLayer(1);
-        RedrawLayer(2);
-        RedrawLayer(3);
+        RedrawTiles();
         RedrawEvents();
         RedrawGrid();
         RedrawSelection();
 
         MissingAssetsChanged?.Invoke(_missingAssets);
         FitToWindow();
+        CompleteInitialRenderIfReady();
     }
 
     private static bool HasTiles(MapData map)
@@ -432,95 +446,53 @@ public sealed class MapCanvas : FrameworkElement
         return cropped;
     }
 
-    private void RedrawLayer(int layerIndex)
+    public void RedrawTiles()
     {
-        var layerContainer = layerIndex switch
-        {
-            1 => _layer1Visual,
-            2 => _layer2Visual,
-            3 => _layer3Visual,
-            _ => null
-        };
-        if (layerContainer == null) return;
+        _tilesVisual.Children.Clear();
+        _tileChunks.Clear();
+        _attachedChunkKeys.Clear();
+        _lastVisibleChunkRange = null;
 
-        layerContainer.Children.Clear();
-        _layerChunks[layerIndex - 1].Clear();
-        _attachedChunkKeys[layerIndex - 1].Clear();
-        _lastVisibleChunkRanges[layerIndex - 1] = null;
+        if (!_showTiles || _mapData == null) return;
 
-        var isVisible = layerIndex switch
-        {
-            1 => _showLayer1,
-            2 => _showLayer2,
-            3 => _showLayer3,
-            _ => false
-        };
-        if (!isVisible || _mapData == null) return;
-
-        RefreshVisibleChunks(layerIndex);
+        RefreshVisibleChunks();
     }
 
     private void RefreshVisibleChunks()
     {
-        for (var layerIndex = 1; layerIndex <= 3; layerIndex++)
-            RefreshVisibleChunks(layerIndex);
-    }
-
-    private void RefreshVisibleChunks(int layerIndex)
-    {
         if (_mapData == null) return;
 
-        var layerContainer = layerIndex switch
-        {
-            1 => _layer1Visual,
-            2 => _layer2Visual,
-            3 => _layer3Visual,
-            _ => null
-        };
-        if (layerContainer == null) return;
-
-        var isVisible = layerIndex switch
-        {
-            1 => _showLayer1,
-            2 => _showLayer2,
-            3 => _showLayer3,
-            _ => false
-        };
-        var cacheIndex = layerIndex - 1;
-        var chunks = _layerChunks[cacheIndex];
-        var attached = _attachedChunkKeys[cacheIndex];
+        var isVisible = _showTiles;
         if (!_mapHasTiles)
         {
-            layerContainer.Children.Clear();
-            attached.Clear();
-            _lastVisibleLayerStates[cacheIndex] = isVisible;
-            _lastVisibleChunkRanges[cacheIndex] = null;
+            _tilesVisual.Children.Clear();
+            _attachedChunkKeys.Clear();
+            _lastVisibleTileState = isVisible;
+            _lastVisibleChunkRange = null;
             return;
         }
 
         var visibleRange = isVisible ? GetVisibleChunkRange() : null;
-        if (_lastVisibleLayerStates[cacheIndex] == isVisible &&
-            _lastVisibleChunkRanges[cacheIndex] == visibleRange)
+        if (_lastVisibleTileState == isVisible &&
+            _lastVisibleChunkRange == visibleRange)
         {
             return;
         }
 
-        _lastVisibleLayerStates[cacheIndex] = isVisible;
-        _lastVisibleChunkRanges[cacheIndex] = visibleRange;
+        _lastVisibleTileState = isVisible;
+        _lastVisibleChunkRange = visibleRange;
 
         if (!isVisible)
         {
-            layerContainer.Children.Clear();
-            attached.Clear();
-            // Keep the cached chunk drawings. Toggling a layer no longer forces every
-            // visible chunk to be rasterized and rebuilt again.
+            _tilesVisual.Children.Clear();
+            _attachedChunkKeys.Clear();
             return;
         }
 
         if (visibleRange is not { } range)
         {
-            layerContainer.Children.Clear();
-            attached.Clear();
+            _tilesVisual.Children.Clear();
+            _attachedChunkKeys.Clear();
             return;
         }
 
@@ -528,55 +500,54 @@ public sealed class MapCanvas : FrameworkElement
             key.X >= range.StartX && key.X <= range.EndX &&
             key.Y >= range.StartY && key.Y <= range.EndY;
 
-        // Detach off-screen visuals, but keep their drawing data in a bounded cache.
-        foreach (var key in attached.ToArray())
+        // Détacher les visuels hors écran, tout en conservant le cache mémoire
+        foreach (var key in _attachedChunkKeys.ToArray())
         {
             if (IsInRange(key)) continue;
-            if (chunks.TryGetValue(key, out var oldVisual) && oldVisual != null)
-                layerContainer.Children.Remove(oldVisual);
-            attached.Remove(key);
+            if (_tileChunks.TryGetValue(key, out var oldVisual) && oldVisual != null)
+                _tilesVisual.Children.Remove(oldVisual);
+            _attachedChunkKeys.Remove(key);
         }
 
-        // Build only missing chunks. Null entries cache empty chunks as well, avoiding
-        // repeated scans of empty map regions during zoom and pan.
+        // Construire uniquement les chunks manquants
         for (var chunkY = range.StartY; chunkY <= range.EndY; chunkY++)
         {
             for (var chunkX = range.StartX; chunkX <= range.EndX; chunkX++)
             {
                 var key = (chunkX, chunkY);
-                if (!chunks.TryGetValue(key, out var visual))
+                if (!_tileChunks.TryGetValue(key, out var visual))
                 {
-                    QueueChunkBuild(layerIndex, key);
+                    QueueChunkBuild(key);
                     continue;
                 }
 
-                if (visual != null && attached.Add(key))
-                    layerContainer.Children.Add(visual);
+                if (visual != null && _attachedChunkKeys.Add(key))
+                    _tilesVisual.Children.Add(visual);
             }
         }
 
         if (_pendingChunkBuilds.Count > 0)
             _chunkBuildTimer.Start();
 
-        // Bound memory for explored areas. Never evict a currently visible chunk.
-        if (chunks.Count > MaxCachedChunksPerLayer)
+        // Limiter la taille du cache mémoire
+        if (_tileChunks.Count > MaxCachedChunksPerLayer)
         {
-            foreach (var key in chunks.Keys.Where(key => !IsInRange(key)).ToArray())
+            foreach (var key in _tileChunks.Keys.Where(key => !IsInRange(key)).ToArray())
             {
-                if (chunks.Count <= MaxCachedChunksPerLayer) break;
-                if (attached.Remove(key) && chunks.TryGetValue(key, out var visual) && visual != null)
-                    layerContainer.Children.Remove(visual);
-                chunks.Remove(key);
+                if (_tileChunks.Count <= MaxCachedChunksPerLayer) break;
+                if (_attachedChunkKeys.Remove(key) && _tileChunks.TryGetValue(key, out var visual) && visual != null)
+                    _tilesVisual.Children.Remove(visual);
+                _tileChunks.Remove(key);
             }
         }
     }
 
-    private void QueueChunkBuild(int layerIndex, (int X, int Y) key)
+    private void QueueChunkBuild((int X, int Y) key)
     {
-        var requestKey = (_mapVersion, layerIndex, key.X, key.Y);
+        var requestKey = (_mapVersion, key.X, key.Y);
         if (!_queuedChunkBuilds.Add(requestKey)) return;
 
-        _pendingChunkBuilds.Enqueue(new ChunkBuildRequest(_mapVersion, layerIndex, key.X, key.Y));
+        _pendingChunkBuilds.Enqueue(new ChunkBuildRequest(_mapVersion, key.X, key.Y));
     }
 
     private void BuildPendingChunks()
@@ -584,19 +555,9 @@ public sealed class MapCanvas : FrameworkElement
         var stopwatch = Stopwatch.StartNew();
         while (_pendingChunkBuilds.TryDequeue(out var request))
         {
-            _queuedChunkBuilds.Remove((request.Version, request.LayerIndex, request.X, request.Y));
+            _queuedChunkBuilds.Remove((request.Version, request.X, request.Y));
             if (request.Version != _mapVersion || _mapData == null) continue;
-
-            var layerIndex = request.LayerIndex;
-            var layerOffset = layerIndex - 1;
-            var isVisible = layerIndex switch
-            {
-                1 => _showLayer1,
-                2 => _showLayer2,
-                3 => _showLayer3,
-                _ => false
-            };
-            if (!isVisible) continue;
+            if (!_showTiles) continue;
 
             var range = GetVisibleChunkRange();
             if (range is not { } visibleRange ||
@@ -607,13 +568,12 @@ public sealed class MapCanvas : FrameworkElement
             }
 
             var key = (request.X, request.Y);
-            var chunks = _layerChunks[layerOffset];
-            if (!chunks.ContainsKey(key))
+            if (!_tileChunks.ContainsKey(key))
             {
-                var visual = CreateChunkVisual(layerIndex, request.X, request.Y);
-                chunks.Add(key, visual);
-                if (visual != null && _attachedChunkKeys[layerOffset].Add(key))
-                    GetLayerVisual(layerIndex).Children.Add(visual);
+                var visual = CreateChunkVisual(request.X, request.Y);
+                _tileChunks.Add(key, visual);
+                if (visual != null && _attachedChunkKeys.Add(key))
+                    _tilesVisual.Children.Add(visual);
             }
 
             if (stopwatch.Elapsed.TotalMilliseconds >= ChunkBuildBudgetMilliseconds)
@@ -621,18 +581,24 @@ public sealed class MapCanvas : FrameworkElement
         }
 
         if (_pendingChunkBuilds.Count == 0)
+        {
             _chunkBuildTimer.Stop();
+            CompleteInitialRenderIfReady();
+        }
     }
 
-    private ContainerVisual GetLayerVisual(int layerIndex) => layerIndex switch
+    private void CompleteInitialRenderIfReady()
     {
-        1 => _layer1Visual,
-        2 => _layer2Visual,
-        3 => _layer3Visual,
-        _ => throw new ArgumentOutOfRangeException(nameof(layerIndex))
-    };
+        if (!_initialRenderPending || _mapData == null || _pendingChunkBuilds.Count > 0)
+            return;
+        if (_mapHasTiles && GetVisibleChunkRange() == null)
+            return;
 
-    private readonly record struct ChunkBuildRequest(int Version, int LayerIndex, int X, int Y);
+        _initialRenderPending = false;
+        InitialRenderCompleted?.Invoke();
+    }
+
+    private readonly record struct ChunkBuildRequest(int Version, int X, int Y);
 
     private (int StartX, int EndX, int StartY, int EndY)? GetVisibleChunkRange()
     {
@@ -665,11 +631,10 @@ public sealed class MapCanvas : FrameworkElement
         return (startX, endX, startY, endY);
     }
 
-    private DrawingVisual? CreateChunkVisual(int layerIndex, int chunkX, int chunkY)
+    private DrawingVisual? CreateChunkVisual(int chunkX, int chunkY)
     {
         if (_mapData == null) return null;
 
-        var z = layerIndex - 1;
         var table = _mapData.TileData;
         var width = _mapData.Width;
         var height = _mapData.Height;
@@ -686,50 +651,54 @@ public sealed class MapCanvas : FrameworkElement
             {
                 for (var x = chunkX; x < endX; x++)
                 {
-                    var tileId = table[x, y, z];
-                    if (tileId <= 0) continue;
-
                     var destRect = new Rect(x * TileSize, y * TileSize, TileSize, TileSize);
 
-                    if (AutotileHelper.IsAutotile(tileId))
+                    // Rendu unifié des 3 couches de fond en un seul passage optimisé
+                    for (var z = 0; z < 3; z++)
                     {
-                        var (slot, pattern) = AutotileHelper.GetAutotileSlotAndPattern(tileId);
-                        if (_autotileCache.TryGetValue(slot, out var patterns) &&
-                            pattern >= 0 && pattern < patterns.Length)
-                        {
-                            dc.DrawImage(patterns[pattern], destRect);
-                        }
-                        else
-                        {
-                            DrawDiagnosticTile(dc, destRect, $"AT{slot}", Color.FromArgb(60, 59, 130, 246));
-                        }
+                        var tileId = table[x, y, z];
+                        if (tileId <= 0) continue;
 
-                        hasContent = true;
-                    }
-                    else if (tileId >= 384)
-                    {
-                        if (_tilesetBitmap != null)
+                        if (AutotileHelper.IsAutotile(tileId))
                         {
-                            var tileIndex = tileId - 384;
-                            var srcX = (tileIndex % 8) * TileSize;
-                            var srcY = (tileIndex / 8) * TileSize;
-
-                            if (srcX + TileSize <= _tilesetBitmap.PixelWidth &&
-                                srcY + TileSize <= _tilesetBitmap.PixelHeight)
+                            var (slot, pattern) = AutotileHelper.GetAutotileSlotAndPattern(tileId);
+                            if (_autotileCache.TryGetValue(slot, out var patterns) &&
+                                pattern >= 0 && pattern < patterns.Length)
                             {
-                                dc.DrawImage(GetTilesetTile(tileIndex), destRect);
+                                dc.DrawImage(patterns[pattern], destRect);
                             }
                             else
                             {
-                                DrawDiagnosticTile(dc, destRect, $"{tileId}", Color.FromArgb(60, 234, 88, 12));
+                                DrawDiagnosticTile(dc, destRect, $"AT{slot}", Color.FromArgb(60, 59, 130, 246));
                             }
-                        }
-                        else
-                        {
-                            DrawDiagnosticTile(dc, destRect, $"{tileId}", Color.FromArgb(40, 107, 114, 128));
-                        }
 
-                        hasContent = true;
+                            hasContent = true;
+                        }
+                        else if (tileId >= 384)
+                        {
+                            if (_tilesetBitmap != null)
+                            {
+                                var tileIndex = tileId - 384;
+                                var srcX = (tileIndex % 8) * TileSize;
+                                var srcY = (tileIndex / 8) * TileSize;
+
+                                if (srcX + TileSize <= _tilesetBitmap.PixelWidth &&
+                                    srcY + TileSize <= _tilesetBitmap.PixelHeight)
+                                {
+                                    dc.DrawImage(GetTilesetTile(tileIndex), destRect);
+                                }
+                                else
+                                {
+                                    DrawDiagnosticTile(dc, destRect, $"{tileId}", Color.FromArgb(60, 234, 88, 12));
+                                }
+                            }
+                            else
+                            {
+                                DrawDiagnosticTile(dc, destRect, $"{tileId}", Color.FromArgb(40, 107, 114, 128));
+                            }
+
+                            hasContent = true;
+                        }
                     }
                 }
             }
@@ -923,80 +892,85 @@ public sealed class MapCanvas : FrameworkElement
 
     private void RedrawGrid()
     {
-        using var dc = _gridVisual.RenderOpen();
-        if (!_showGrid || _currentZoom < OverviewCacheZoomThreshold || _mapData == null || ActualWidth <= 0 || ActualHeight <= 0) return;
+        UpdateGridOpacity();
+        if (!_showGrid || _mapData == null || _mapData.Width <= 0 || _mapData.Height <= 0 ||
+            _currentZoom < 0.1)
+        {
+            if (_gridVisualHasContent)
+            {
+                using (_gridVisual.RenderOpen()) { }
+                _gridVisualHasContent = false;
+            }
+            return;
+        }
 
         var mapWidth = _mapData.Width * TileSize;
         var mapHeight = _mapData.Height * TileSize;
-        var matrix = _matrixTransform.Matrix;
-        if (!matrix.HasInverse) return;
-        matrix.Invert();
-
-        var topLeft = matrix.Transform(new Point(0, 0));
-        var bottomRight = matrix.Transform(new Point(ActualWidth, ActualHeight));
-        var left = Math.Max(0, Math.Min(topLeft.X, bottomRight.X));
-        var top = Math.Max(0, Math.Min(topLeft.Y, bottomRight.Y));
-        var right = Math.Min(mapWidth, Math.Max(topLeft.X, bottomRight.X));
-        var bottom = Math.Min(mapHeight, Math.Max(topLeft.Y, bottomRight.Y));
-        if (left >= right || top >= bottom) return;
-
-        var gridGeometry = new StreamGeometry();
-        using (var context = gridGeometry.Open())
+        if (_cachedGridGeometry == null || _cachedGridWidth != mapWidth || _cachedGridHeight != mapHeight)
         {
-        var firstColumn = (int)Math.Floor(left / TileSize);
-        var lastColumn = (int)Math.Ceiling(right / TileSize);
-        for (var column = firstColumn; column <= lastColumn; column++)
-        {
-            var x = column * TileSize;
-                context.BeginFigure(new Point(x, top), false, false);
-                context.LineTo(new Point(x, bottom), true, false);
+            var geometry = new StreamGeometry();
+            using (var context = geometry.Open())
+            {
+                for (var x = 0; x <= mapWidth; x += TileSize)
+                {
+                    context.BeginFigure(new Point(x, 0), false, false);
+                    context.LineTo(new Point(x, mapHeight), true, false);
+                }
+
+                for (var y = 0; y <= mapHeight; y += TileSize)
+                {
+                    context.BeginFigure(new Point(0, y), false, false);
+                    context.LineTo(new Point(mapWidth, y), true, false);
+                }
+            }
+            geometry.Freeze();
+            _cachedGridGeometry = geometry;
+
+            var border = new StreamGeometry();
+            using (var context = border.Open())
+            {
+                context.BeginFigure(new Point(0, 0), false, false);
+                context.LineTo(new Point(mapWidth, 0), true, false);
+                context.LineTo(new Point(mapWidth, mapHeight), true, false);
+                context.LineTo(new Point(0, mapHeight), true, false);
+                context.LineTo(new Point(0, 0), true, false);
+            }
+            border.Freeze();
+            _cachedMapBorderGeometry = border;
+            _cachedGridWidth = mapWidth;
+            _cachedGridHeight = mapHeight;
+            _gridVisualHasContent = false;
         }
 
-        var firstRow = (int)Math.Floor(top / TileSize);
-        var lastRow = (int)Math.Ceiling(bottom / TileSize);
-        for (var row = firstRow; row <= lastRow; row++)
-        {
-            var y = row * TileSize;
-                context.BeginFigure(new Point(left, y), false, false);
-                context.LineTo(new Point(right, y), true, false);
-        }
-        }
-        gridGeometry.Freeze();
-        dc.DrawGeometry(null, GridPen, gridGeometry);
+        if (_gridVisualHasContent) return;
 
-        var borderGeometry = new StreamGeometry();
-        var hasBorder = false;
-        using (var context = borderGeometry.Open())
+        using (var dc = _gridVisual.RenderOpen())
         {
-        if (Math.Min(topLeft.Y, bottomRight.Y) <= 0)
-            {
-                context.BeginFigure(new Point(left, 0), false, false);
-                context.LineTo(new Point(right, 0), true, false);
-                hasBorder = true;
-            }
-        if (Math.Max(topLeft.Y, bottomRight.Y) >= mapHeight)
-            {
-                context.BeginFigure(new Point(left, mapHeight), false, false);
-                context.LineTo(new Point(right, mapHeight), true, false);
-                hasBorder = true;
-            }
-        if (Math.Min(topLeft.X, bottomRight.X) <= 0)
-            {
-                context.BeginFigure(new Point(0, top), false, false);
-                context.LineTo(new Point(0, bottom), true, false);
-                hasBorder = true;
-            }
-        if (Math.Max(topLeft.X, bottomRight.X) >= mapWidth)
-            {
-                context.BeginFigure(new Point(mapWidth, top), false, false);
-                context.LineTo(new Point(mapWidth, bottom), true, false);
-                hasBorder = true;
-            }
+            dc.DrawGeometry(null, GridPen, _cachedGridGeometry);
+            if (_cachedMapBorderGeometry != null)
+                dc.DrawGeometry(null, MapBorderPen, _cachedMapBorderGeometry);
         }
-        if (hasBorder)
+        _gridVisualHasContent = true;
+    }
+
+    private void InitHoverVisual()
+    {
+        using var dc = _hoverVisual.RenderOpen();
+        dc.DrawRectangle(null, HoverPen, new Rect(0, 0, TileSize, TileSize));
+        _hoverVisual.Opacity = 0;
+    }
+
+    private void UpdateHoverTilePosition(int? x, int? y)
+    {
+        if (x.HasValue && y.HasValue)
         {
-            borderGeometry.Freeze();
-            dc.DrawGeometry(null, MapBorderPen, borderGeometry);
+            _hoverTransform.X = x.Value * TileSize;
+            _hoverTransform.Y = y.Value * TileSize;
+            _hoverVisual.Opacity = 1;
+        }
+        else
+        {
+            _hoverVisual.Opacity = 0;
         }
     }
 
@@ -1004,18 +978,7 @@ public sealed class MapCanvas : FrameworkElement
     {
         using var dc = _selectionVisual.RenderOpen();
 
-        // Tuile survolée
-        if (_hoveredTile.HasValue && _mapData != null)
-        {
-            var hx = (int)_hoveredTile.Value.X;
-            var hy = (int)_hoveredTile.Value.Y;
-            if (hx >= 0 && hx < _mapData.Width && hy >= 0 && hy < _mapData.Height)
-            {
-                dc.DrawRectangle(null, HoverPen, new Rect(hx * TileSize, hy * TileSize, TileSize, TileSize));
-            }
-        }
-
-        // Tuile sélectionnée
+        // Tuile sélectionnée uniquement (invalidation rare, lors d'un clic)
         if (_selectedTile.HasValue && _mapData != null)
         {
             var sx = (int)_selectedTile.Value.X;
@@ -1078,6 +1041,7 @@ public sealed class MapCanvas : FrameworkElement
         _matrixTransform.Matrix = m;
 
         _currentZoom = newZoom;
+        UpdateGridOpacity();
         if (refreshContent)
         {
             _zoomSettleTimer.Stop();
@@ -1092,6 +1056,9 @@ public sealed class MapCanvas : FrameworkElement
         }
         ZoomChanged?.Invoke(_currentZoom);
     }
+
+    private void UpdateGridOpacity() =>
+        _gridVisual.Opacity = Math.Clamp((_currentZoom - 0.1) / 0.5, 0, 1);
 
     private void UpdateZoomQuality()
     {
@@ -1247,13 +1214,17 @@ public sealed class MapCanvas : FrameworkElement
 
                 if (tx >= 0 && tx < _mapData.Width && ty >= 0 && ty < _mapData.Height)
                 {
+                    UpdateHoverTilePosition(tx, ty);
                     var l1 = _mapData.TileData[tx, ty, 0];
                     var l2 = _mapData.TileData[tx, ty, 1];
                     var l3 = _mapData.TileData[tx, ty, 2];
-                    QueueHoverRefresh(true, (tx, ty, l1, l2, l3), true);
+                    QueueHoverInfoUpdate((tx, ty, l1, l2, l3));
                 }
                 else
-                    QueueHoverRefresh(true, null, true);
+                {
+                    UpdateHoverTilePosition(null, null);
+                    QueueHoverInfoUpdate(null);
+                }
             }
         }
         else
@@ -1261,38 +1232,22 @@ public sealed class MapCanvas : FrameworkElement
             if (_hoveredTile != null)
             {
                 _hoveredTile = null;
-                QueueHoverRefresh(true, null, true);
+                UpdateHoverTilePosition(null, null);
+                QueueHoverInfoUpdate(null);
             }
         }
     }
 
-    private void QueueHoverRefresh(
-        bool redrawSelection,
-        (int X, int Y, short L1, short L2, short L3)? hoverInfo,
-        bool updateHoverInfo)
+    private void QueueHoverInfoUpdate((int X, int Y, short L1, short L2, short L3)? hoverInfo)
     {
-        _selectionRedrawPending |= redrawSelection;
-        if (updateHoverInfo)
-        {
-            _pendingHoverInfo = hoverInfo;
-            _hoverInfoUpdatePending = true;
-        }
-
+        _pendingHoverInfo = hoverInfo;
         if (_hoverUpdateOperation is { Status: DispatcherOperationStatus.Pending }) return;
-        _hoverUpdateOperation = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(FlushHoverRefresh));
+        _hoverUpdateOperation = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(FlushHoverInfo));
     }
 
-    private void FlushHoverRefresh()
+    private void FlushHoverInfo()
     {
         _hoverUpdateOperation = null;
-        if (_selectionRedrawPending)
-        {
-            _selectionRedrawPending = false;
-            RedrawSelection();
-        }
-
-        if (!_hoverInfoUpdatePending) return;
-        _hoverInfoUpdatePending = false;
         if (_pendingHoverInfo is { } hoverInfo)
             TileHovered?.Invoke(hoverInfo.X, hoverInfo.Y, hoverInfo.L1, hoverInfo.L2, hoverInfo.L3);
         _pendingHoverInfo = null;

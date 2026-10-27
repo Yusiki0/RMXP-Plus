@@ -243,6 +243,7 @@
            TargetType="{x:Type Button}"
            BasedOn="{StaticResource BaseButtonStyle}">
       <Setter Property="Background" Value="{DynamicResource ThemeColor1768C4}"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
       <Setter Property="BorderBrush" Value="{DynamicResource ThemeColor378CE8}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template">

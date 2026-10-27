@@ -17,6 +17,9 @@ public partial class MainWindow : Window
     private GridLength _explorerPaneWidth = new(260);
     private GridLength _inspectorPaneWidth = new(285);
     private int _mapLoadVersion;
+    private int _mapLoadingVersion;
+    private int? _renderingMapLoadVersion;
+    private readonly System.Windows.Threading.DispatcherTimer _mapLoadingTimer;
     private int? _eventToOpenAfterMapReload;
     private readonly Dictionary<int, Dictionary<int, EventEdit>> _pendingEventEdits = [];
 
@@ -24,7 +27,19 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        _mapLoadingTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(140)
+        };
+        _mapLoadingTimer.Tick += (_, _) =>
+        {
+            _mapLoadingTimer.Stop();
+            if (_mapLoadingVersion == _mapLoadVersion)
+                MapLoadingOverlay.Visibility = Visibility.Visible;
+        };
+
         // Abonnements aux événements du MapCanvas
+        MapRenderer.InitialRenderCompleted += OnMapInitialRenderCompleted;
         MapRenderer.ZoomChanged += OnMapZoomChanged;
         MapRenderer.TileHovered += OnMapTileHovered;
         MapRenderer.TileClicked += OnMapTileClicked;
@@ -72,7 +87,7 @@ public partial class MainWindow : Window
         {
             if (_pendingEventEdits.Count > 0 || (_currentProject != null && EventMapEditor.HasAnyPendingChanges(_currentProject.RootPath)))
             {
-                var choice = MessageBox.Show(
+                var choice = ModernDialog.Show(
                     this,
                     "Des modifications ne sont pas encore enregistrées. Voulez-vous les enregistrer avant de continuer ?\n\n" +
                     "Oui : enregistrer · Non : abandonner · Annuler : rester sur le projet actuel",
@@ -117,7 +132,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Impossible d'ouvrir le projet :\n{ex.Message}", "Erreur d'ouverture", MessageBoxButton.OK, MessageBoxImage.Error);
+            ModernDialog.Show(this, $"Impossible d'ouvrir le projet :\n{ex.Message}", "Erreur d'ouverture", MessageBoxButton.OK, MessageBoxImage.Error);
             StatusText.Text = "Échec de l'ouverture du projet.";
         }
     }
@@ -171,7 +186,7 @@ public partial class MainWindow : Window
             var mapIdText = new TextBlock
             {
                 Text = map.Id.ToString("D3"),
-                FontWeight = FontWeights.SemiBold,
+                FontWeight = FontWeights.Thin,
                 Margin = new Thickness(0, 0, 8, 0)
             };
             mapIdText.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
@@ -302,6 +317,9 @@ public partial class MainWindow : Window
 
         var project = _currentProject;
         var loadVersion = ++_mapLoadVersion;
+        _mapLoadingVersion = loadVersion;
+        _mapLoadingTimer.Stop();
+        _mapLoadingTimer.Start();
         var mapInfo = project.Maps.FirstOrDefault(m => m.Id == mapId);
         var mapName = mapInfo?.Name ?? $"Map{mapId:D3}";
 
@@ -318,8 +336,8 @@ public partial class MainWindow : Window
             project.Tilesets.TryGetValue(_currentMap.TilesetId, out var tileset);
 
             var resolver = new AssetResolver(project.RootPath, _explicitRtpPath);
-            MapRenderer.LoadMap(_currentMap, tileset, resolver);
-            MapRenderer.SetEventEdits(GetPendingEventEdits(mapId));
+            _renderingMapLoadVersion = loadVersion;
+            MapRenderer.LoadMap(_currentMap, tileset, resolver, GetPendingEventEdits(mapId));
 
             // Masquer l'écran d'accueil vide
             EmptyMapOverlay.Visibility = Visibility.Collapsed;
@@ -349,9 +367,21 @@ public partial class MainWindow : Window
         {
             if (loadVersion != _mapLoadVersion || !ReferenceEquals(_currentProject, project)) return;
 
-            MessageBox.Show(this, $"Erreur lors du décodage de la carte {mapId:D3} :\n{ex.Message}", "Erreur de carte", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _mapLoadingTimer.Stop();
+            MapLoadingOverlay.Visibility = Visibility.Collapsed;
+            _renderingMapLoadVersion = null;
+            ModernDialog.Show(this, $"Erreur lors du décodage de la carte {mapId:D3} :\n{ex.Message}", "Erreur de carte", MessageBoxButton.OK, MessageBoxImage.Warning);
             StatusText.Text = $"Échec du chargement de la carte {mapId:D3}.";
         }
+    }
+
+    private void OnMapInitialRenderCompleted()
+    {
+        if (_renderingMapLoadVersion != _mapLoadVersion) return;
+
+        _mapLoadingTimer.Stop();
+        MapLoadingOverlay.Visibility = Visibility.Collapsed;
+        _renderingMapLoadVersion = null;
     }
 
     private void OnMapZoomChanged(double zoom)
@@ -391,14 +421,14 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Impossible de créer l’événement sur cette case :\n{ex.Message}", "Création d’événement", MessageBoxButton.OK, MessageBoxImage.Error);
+            ModernDialog.Show(this, $"Impossible de créer l’événement sur cette case :\n{ex.Message}", "Création d’événement", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
     private void OnDeleteEventRequested(MapEvent ev)
     {
         if (_currentProject == null || _currentMap == null) return;
-        var answer = MessageBox.Show(this,
+        var answer = ModernDialog.Show(this,
             $"Supprimer définitivement EV{ev.Id:D3} « {ev.Name} » de la carte actuelle ?\n\nLa suppression restera en attente jusqu’à Ctrl+S ou la disquette.",
             "Supprimer un événement", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes) return;
@@ -417,7 +447,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Impossible de supprimer l’événement :\n{ex.Message}", "Suppression d’événement", MessageBoxButton.OK, MessageBoxImage.Error);
+            ModernDialog.Show(this, $"Impossible de supprimer l’événement :\n{ex.Message}", "Suppression d’événement", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -496,7 +526,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Impossible de déplacer l’événement :\n{ex.Message}", "Déplacement d’événement", MessageBoxButton.OK, MessageBoxImage.Error);
+            ModernDialog.Show(this, $"Impossible de déplacer l’événement :\n{ex.Message}", "Déplacement d’événement", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -630,7 +660,7 @@ public partial class MainWindow : Window
             return true;
 
         var eventCount = _pendingEventEdits.Values.Sum(edits => edits.Count);
-        var confirmation = MessageBox.Show(
+        var confirmation = ModernDialog.Show(
             this,
             $"Enregistrer les modifications de {eventCount} événement(s) et les changements de structure de carte ?\n\n" +
             "Les fichiers de cartes seront remplacés uniquement après confirmation. Une sauvegarde sera créée pour chaque carte.",
@@ -650,7 +680,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Échec de l’enregistrement des changements de carte :\n{ex.Message}", "Enregistrement", MessageBoxButton.OK, MessageBoxImage.Error);
+            ModernDialog.Show(this, $"Échec de l’enregistrement des changements de carte :\n{ex.Message}", "Enregistrement", MessageBoxButton.OK, MessageBoxImage.Error);
             UpdateSaveControls();
             return false;
         }
@@ -671,7 +701,7 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 UpdateSaveControls();
-                MessageBox.Show(
+                ModernDialog.Show(
                     this,
                     $"L'enregistrement a échoué pour la carte {mapEdits.Key:D3} :\n{ex.Message}\n\n" +
                     "Les modifications restantes sont conservées en mémoire.",
@@ -695,7 +725,7 @@ public partial class MainWindow : Window
         }
         UpdateSaveControls();
         StatusText.Text = $"Projet enregistré. Sauvegardes créées : {string.Join(", ", backupPaths.Select(Path.GetFileName))}";
-        MessageBox.Show(
+        ModernDialog.Show(
             this,
             $"Les modifications ont été enregistrées.\n\nSauvegardes :\n{string.Join(Environment.NewLine, backupPaths)}",
             "Projet enregistré",
@@ -758,9 +788,7 @@ public partial class MainWindow : Window
 
     private void LayerCheck_Click(object sender, RoutedEventArgs e)
     {
-        MapRenderer.ShowLayer1 = Layer1Check.IsChecked == true;
-        MapRenderer.ShowLayer2 = Layer2Check.IsChecked == true;
-        MapRenderer.ShowLayer3 = Layer3Check.IsChecked == true;
+        MapRenderer.ShowTiles = TilesCheck.IsChecked == true;
         MapRenderer.ShowEvents = EventsCheck.IsChecked == true;
         MapRenderer.ShowGrid = GridCheck.IsChecked == true;
     }
@@ -813,7 +841,7 @@ public partial class MainWindow : Window
     {
         var currentRtp = _explicitRtpPath ?? _currentProject?.RtpPath ?? AssetResolver.FindRtpPath(_currentProject?.RootPath ?? "") ?? "Non détecté";
 
-        var result = MessageBox.Show(this,
+        var result = ModernDialog.Show(this,
             $"Chemin RTP actuel :\n{currentRtp}\n\nSouhaitez-vous sélectionner manuellement un dossier pour le RTP de RPG Maker XP ?",
             "Configuration du RTP",
             MessageBoxButton.YesNo,
@@ -880,11 +908,11 @@ public partial class MainWindow : Window
 
             File.WriteAllText(saveDialog.FileName, sb.ToString(), new UTF8Encoding(false));
             StatusText.Text = $"Rapport d'audit exporté avec succès dans : {saveDialog.FileName}";
-            MessageBox.Show(this, "Le rapport d'audit a été exporté avec succès.", "Export terminé", MessageBoxButton.OK, MessageBoxImage.Information);
+            ModernDialog.Show(this, "Le rapport d'audit a été exporté avec succès.", "Export terminé", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Erreur lors de l'export du rapport :\n{ex.Message}", "Erreur d'export", MessageBoxButton.OK, MessageBoxImage.Error);
+            ModernDialog.Show(this, $"Erreur lors de l'export du rapport :\n{ex.Message}", "Erreur d'export", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }

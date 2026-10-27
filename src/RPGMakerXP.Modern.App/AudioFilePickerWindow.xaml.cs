@@ -636,7 +636,7 @@ public partial class AudioFilePickerWindow : Window
     {
         if (AudioList.SelectedItem is not AudioListEntry { Asset: { } asset })
         {
-            MessageBox.Show(this, "Sélectionnez un fichier audio.", "Sélection audio",
+            ModernDialog.Show(this, "Sélectionnez un fichier audio.", "Sélection audio",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }

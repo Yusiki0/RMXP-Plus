@@ -171,7 +171,7 @@ public partial class PictureFilePickerWindow : Window
     {
         if (ImageList.SelectedItem is not PictureChoice picture)
         {
-            MessageBox.Show(this, "Sélectionnez une image.", "Sélection d’image",
+            ModernDialog.Show(this, "Sélectionnez une image.", "Sélection d’image",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }

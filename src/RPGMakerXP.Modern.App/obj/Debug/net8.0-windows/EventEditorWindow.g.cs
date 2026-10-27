@@ -284,7 +284,7 @@ namespace RPGMakerXP.Modern {
                 return;
             }
             _contentLoaded = true;
-            System.Uri resourceLocater = new System.Uri("/RPGMakerXP.Modern.App;V1.0.0.0;component/eventeditorwindow.xaml", System.UriKind.Relative);
+            System.Uri resourceLocater = new System.Uri("/RPGMakerXP.Modern.App;component/eventeditorwindow.xaml", System.UriKind.Relative);
             
             #line 1 "..\..\..\EventEditorWindow.xaml"
             System.Windows.Application.LoadComponent(this, resourceLocater);

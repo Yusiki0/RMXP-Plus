@@ -114,7 +114,7 @@ public partial class EventEditorWindow : Window
                 _isInitializing = true;
                 PageSelector.SelectedIndex = _currentPageIndex;
                 _isInitializing = false;
-                MessageBox.Show(this, ex.Message, "Paramètre de page invalide",
+                ModernDialog.Show(this, ex.Message, "Paramètre de page invalide",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -249,7 +249,7 @@ public partial class EventEditorWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Impossible d'ouvrir le sélecteur de graphismes :\n{ex.Message}",
+            ModernDialog.Show(this, $"Impossible d'ouvrir le sélecteur de graphismes :\n{ex.Message}",
                 "Erreur de graphisme", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -570,7 +570,7 @@ public partial class EventEditorWindow : Window
     private void EditSelectedCommand()
     {
         if (!CanEditCommands()) { ShowCommandStorageError(); return; }
-        if (CommandList.SelectedIndex < 0) { MessageBox.Show(this, "Sélectionnez une commande à modifier.", "Commande", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (CommandList.SelectedIndex < 0) { ModernDialog.Show(this, "Sélectionnez une commande à modifier.", "Commande", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         if (CommandList.SelectedItem is EventCommand { Code: 0 })
         {
             ShowCommandPicker();
@@ -612,7 +612,7 @@ public partial class EventEditorWindow : Window
     {
         if (string.IsNullOrWhiteSpace(_projectRoot))
         {
-            MessageBox.Show(this, "Aucun dossier de projet n’est disponible pour sélectionner un fichier audio.",
+            ModernDialog.Show(this, "Aucun dossier de projet n’est disponible pour sélectionner un fichier audio.",
                 "Sélection audio", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -656,7 +656,7 @@ public partial class EventEditorWindow : Window
         var editedCommand = command with { Parameters = [audioFile] };
         if (EventCommandRegistry.Validate(editedCommand) is { } validationError)
         {
-            MessageBox.Show(this, validationError, "Paramètres audio", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ModernDialog.Show(this, validationError, "Paramètres audio", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -685,7 +685,7 @@ public partial class EventEditorWindow : Window
         if (!CanEditCommands()) { ShowCommandStorageError(); return; }
         var selectedIndices = SelectedRawCommandIndices();
         if (selectedIndices.Count == 0) return;
-        if (confirm && MessageBox.Show(this, selectedIndices.Count == 1 ? "Supprimer la commande sélectionnée ?" : $"Supprimer les {selectedIndices.Count} commandes sélectionnées ?", "Supprimer une commande", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (confirm && ModernDialog.Show(this, selectedIndices.Count == 1 ? "Supprimer la commande sélectionnée ?" : $"Supprimer les {selectedIndices.Count} commandes sélectionnées ?", "Supprimer une commande", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
         {
             var visibleIndex = CommandList.SelectedIndex;
@@ -829,8 +829,8 @@ public partial class EventEditorWindow : Window
         CommandList.SelectedIndex = Math.Min(visibleIndex, Math.Max(0, page.Commands.Count - 1));
         _mapChanged?.Invoke();
     }
-    private void ShowCommandStorageError() => MessageBox.Show(this, "Cette fenêtre n'est pas reliée à un fichier de carte enregistrable.", "Commandes indisponibles", MessageBoxButton.OK, MessageBoxImage.Warning);
-    private void ShowCommandError(Exception ex) => MessageBox.Show(this, $"La modification a été annulée :\n{ex.Message}", "Commande invalide", MessageBoxButton.OK, MessageBoxImage.Warning);
+    private void ShowCommandStorageError() => ModernDialog.Show(this, "Cette fenêtre n'est pas reliée à un fichier de carte enregistrable.", "Commandes indisponibles", MessageBoxButton.OK, MessageBoxImage.Warning);
+    private void ShowCommandError(Exception ex) => ModernDialog.Show(this, $"La modification a été annulée :\n{ex.Message}", "Commande invalide", MessageBoxButton.OK, MessageBoxImage.Warning);
 
     private void OkEventEditButton_Click(object sender, RoutedEventArgs e)
     {
@@ -846,7 +846,7 @@ public partial class EventEditorWindow : Window
     {
         if (string.IsNullOrWhiteSpace(EventNameInput.Text))
         {
-            MessageBox.Show(this, "Le nom de l'événement ne peut pas être vide.", "Nom invalide",
+            ModernDialog.Show(this, "Le nom de l'événement ne peut pas être vide.", "Nom invalide",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
@@ -854,14 +854,14 @@ public partial class EventEditorWindow : Window
         if (!int.TryParse(EventXInput.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var x) ||
             !int.TryParse(EventYInput.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var y))
         {
-            MessageBox.Show(this, "Les coordonnées X et Y doivent être des nombres entiers.", "Coordonnées invalides",
+            ModernDialog.Show(this, "Les coordonnées X et Y doivent être des nombres entiers.", "Coordonnées invalides",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
 
         if (x < 0 || x >= _mapWidth || y < 0 || y >= _mapHeight)
         {
-            MessageBox.Show(this, $"La position doit rester dans la carte (X : 0–{_mapWidth - 1}, Y : 0–{_mapHeight - 1}).",
+            ModernDialog.Show(this, $"La position doit rester dans la carte (X : 0–{_mapWidth - 1}, Y : 0–{_mapHeight - 1}).",
                 "Position hors carte", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
@@ -873,7 +873,7 @@ public partial class EventEditorWindow : Window
             {
                 if (PageSelector.SelectedIndex < 0 || PageSelector.SelectedIndex >= _mapEvent.Pages.Count)
                 {
-                    MessageBox.Show(this, "Sélectionnez une page à modifier.", "Page invalide",
+                    ModernDialog.Show(this, "Sélectionnez une page à modifier.", "Page invalide",
                         MessageBoxButton.OK, MessageBoxImage.Warning);
                     return false;
                 }
@@ -894,7 +894,7 @@ public partial class EventEditorWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Impossible d'appliquer les modifications :\n{ex.Message}", "Erreur de modification",
+            ModernDialog.Show(this, $"Impossible d'appliquer les modifications :\n{ex.Message}", "Erreur de modification",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }

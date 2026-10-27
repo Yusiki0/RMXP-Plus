@@ -26,12 +26,12 @@ public partial class App : Application
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["E6EDF5"] = "202B3A",
-            ["171E29"] = "FFFFFF",
-            ["10151E"] = "F4F6FA",
-            ["121923"] = "F5F7FA",
+            ["171E29"] = "F8FAFC",
+            ["10151E"] = "F1F3F6",
+            ["121923"] = "F3F5F8",
             ["8292A7"] = "65748A",
             ["E2EAF3"] = "263548",
-            ["1D2633"] = "F3F6FA",
+            ["1D2633"] = "E9EDF2",
             ["2B3747"] = "D7DFE9",
             ["29435F"] = "D9EAFB",
             ["4EA1FF"] = "2467B2",
@@ -39,7 +39,7 @@ public partial class App : Application
             ["2379D8"] = "1C66B5",
             ["378CE8"] = "2467B2",
             ["73B4FF"] = "4B8ED0",
-            ["0D1219"] = "F7F9FC",
+            ["0D1219"] = "ECEFF3",
             ["65758A"] = "748196",
             ["1D3557"] = "DCEBFA",
             ["8B9AAF"] = "65748A",
@@ -51,7 +51,7 @@ public partial class App : Application
             ["AAB7C7"] = "46566B",
             ["CAD5DF"] = "3B4A5E",
             ["3E526C"] = "A3B3C7",
-            ["131A24"] = "F7F9FC",
+            ["131A24"] = "F5F6F8",
             ["526B88"] = "7186A0",
             ["344255"] = "B9C5D3",
             ["788791"] = "667788",
@@ -61,7 +61,7 @@ public partial class App : Application
             ["347DC5"] = "2467B2",
             ["D9A95D"] = "946200",
             ["5A91C5"] = "4B8ED0",
-            ["F4F8FC"] = "1C2736",
+            ["F4F8FC"] = "263548",
             ["AAB7BF"] = "53657B",
             ["77879C"] = "65748A",
             ["71C69A"] = "16834B",
@@ -80,7 +80,7 @@ public partial class App : Application
             ["253243"] = "B9C5D3",
             ["17212D"] = "DDE5EE",
             ["2B394A"] = "DCE3EB",
-            ["222D3B"] = "F1F4F8",
+            ["222D3B"] = "E4E8ED",
             ["0A0E14"] = "0F1720",
             ["8293AA"] = "65748A",
             ["536277"] = "B9C5D3",
@@ -102,8 +102,8 @@ public partial class App : Application
             ["98A7BA"] = "65748A",
             ["3A4B61"] = "C7D0DC",
             ["283548"] = "D7DFE9",
-            ["202B3A"] = "F1F4F8",
-            ["18212D"] = "F7F9FC",
+            ["202B3A"] = "DDE3EA",
+            ["18212D"] = "E8ECF1",
             ["DDE7F3"] = "263548",
             ["82AAFF"] = "2467B2"
         };
@@ -159,19 +159,19 @@ public partial class App : Application
             Resources[$"ThemeColor{hex}"] = new SolidColorBrush(ParseColor(colorHex));
         }
 
-        SetBrush("WindowBrush", isDark ? "070B12" : "F4F6FA");
-        SetBrush("PanelBrush", isDark ? "0D1420" : "FFFFFF");
-        SetBrush("PanelRaisedBrush", isDark ? "111B29" : "F3F6FA");
-        SetBrush("PanelInsetBrush", isDark ? "0A111C" : "F7F9FC");
-        SetBrush("BorderBrush", isDark ? "1C2939" : "D7DFE9");
+        SetBrush("WindowBrush", isDark ? "070B12" : "F1F3F6");
+        SetBrush("PanelBrush", isDark ? "0D1420" : "F8FAFC");
+        SetBrush("PanelRaisedBrush", isDark ? "111B29" : "E9EDF2");
+        SetBrush("PanelInsetBrush", isDark ? "0A111C" : "FFFFFF");
+        SetBrush("BorderBrush", isDark ? "1C2939" : "CBD3DD");
         SetBrush("TextBrush", isDark ? "E6EDF5" : "202B3A");
         SetBrush("MutedBrush", isDark ? "8B9AAF" : "65748A");
         SetBrush("AccentBrush", isDark ? "4EA1FF" : "2467B2");
         SetBrush("SelectionBrush", isDark ? "142A45" : "DCEBFA");
-        SetBrush("HoverBrush", isDark ? "111C2A" : "E9EEF4");
-        SetBrush("ContextMenuHoverBrush", isDark ? "29435F" : "D9EAFB");
+        SetBrush("HoverBrush", isDark ? "111C2A" : "E2E7ED");
+        SetBrush("ContextMenuHoverBrush", isDark ? "29435F" : "DCE8F5");
 
-        Resources[SystemColors.MenuBrushKey] = new SolidColorBrush(ParseColor(isDark ? "111B29" : "F3F6FA"));
+        Resources[SystemColors.MenuBrushKey] = new SolidColorBrush(ParseColor(isDark ? "111B29" : "E9EDF2"));
         Resources[SystemColors.MenuTextBrushKey] = new SolidColorBrush(ParseColor(isDark ? "E6EDF5" : "202B3A"));
         Resources[SystemColors.MenuHighlightBrushKey] = new SolidColorBrush(ParseColor(isDark ? "182A40" : "D9EAFB"));
         Resources[SystemColors.HighlightBrushKey] = new SolidColorBrush(ParseColor(isDark ? "142A45" : "DCEBFA"));

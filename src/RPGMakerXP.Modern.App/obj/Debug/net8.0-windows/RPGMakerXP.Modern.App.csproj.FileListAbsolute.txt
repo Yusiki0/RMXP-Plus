@@ -112,3 +112,5 @@ C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGM
 C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\bin\Debug\net8.0-windows\NVorbis.dll
 C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\obj\Debug\net8.0-windows\PictureFilePickerWindow.baml
 C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\obj\Debug\net8.0-windows\PictureFilePickerWindow.g.cs
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\obj\Debug\net8.0-windows\ModernDialog.baml
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\obj\Debug\net8.0-windows\ModernDialog.g.cs

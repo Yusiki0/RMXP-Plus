@@ -10,11 +10,11 @@ none
 false
 TRACE;RELEASE;NET;NET8_0;NETCOREAPP;WINDOWS;WINDOWS7_0;NET5_0_OR_GREATER;NET6_0_OR_GREATER;NET7_0_OR_GREATER;NET8_0_OR_GREATER;NETCOREAPP3_0_OR_GREATER;NETCOREAPP3_1_OR_GREATER;WINDOWS7_0_OR_GREATER
 C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\App.xaml
-71582128656
+8-520922464
 
-15541662685
+161970743247
 200157188799
-AudioFilePickerWindow.xaml;EventCommandEditorWindow.xaml;EventCommandPickerWindow.xaml;EventEditorWindow.xaml;EventGraphicPickerWindow.xaml;MainWindow.xaml;PictureFilePickerWindow.xaml;
+AudioFilePickerWindow.xaml;EventCommandEditorWindow.xaml;EventCommandPickerWindow.xaml;EventEditorWindow.xaml;EventGraphicPickerWindow.xaml;MainWindow.xaml;ModernDialog.xaml;PictureFilePickerWindow.xaml;
 
 False
 

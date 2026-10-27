@@ -2526,7 +2526,7 @@ public partial class EventCommandEditorWindow : Window
                 }
                 catch (ArgumentException ex)
                 {
-                    MessageBox.Show(this, ex.Message, "Paramètre de déplacement invalide", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    ModernDialog.Show(this, ex.Message, "Paramètre de déplacement invalide", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             };
             group.Children.Add(button);
@@ -3153,7 +3153,7 @@ public partial class EventCommandEditorWindow : Window
             if (error != null) throw new ArgumentException(error);
             DialogResult = true;
         }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Paramètres invalides", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { ModernDialog.Show(this, ex.Message, "Paramètres invalides", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private static SolidColorBrush Brush(string color)
