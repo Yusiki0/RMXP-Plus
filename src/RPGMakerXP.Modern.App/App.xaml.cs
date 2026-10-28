@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using System.IO;
+using System.Text.Json;
 
 namespace RPGMakerXP.Modern;
 
@@ -143,14 +145,37 @@ public partial class App : Application
             ["18212D"] = "0C1521"
         };
 
+    private static readonly string ThemeSettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "RPGMakerXP.Modern", "settings.json");
+
+    public bool IsDarkTheme { get; private set; } = true;
+
     public App()
     {
         InitializeComponent();
-        ApplyTheme(isDark: true);
+        ApplyTheme(LoadThemePreference());
+    }
+
+    private static bool LoadThemePreference()
+    {
+        try
+        {
+            if (File.Exists(ThemeSettingsPath))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(ThemeSettingsPath));
+                if (document.RootElement.TryGetProperty("isDark", out var value) &&
+                    value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    return value.GetBoolean();
+            }
+        }
+        catch { /* Une configuration invalide ne doit pas empêcher le démarrage. */ }
+        return true;
     }
 
     public void ApplyTheme(bool isDark)
     {
+        IsDarkTheme = isDark;
         foreach (var hex in ThemeColors)
         {
             var colorHex = isDark
@@ -176,6 +201,13 @@ public partial class App : Application
         Resources[SystemColors.MenuHighlightBrushKey] = new SolidColorBrush(ParseColor(isDark ? "182A40" : "D9EAFB"));
         Resources[SystemColors.HighlightBrushKey] = new SolidColorBrush(ParseColor(isDark ? "142A45" : "DCEBFA"));
         Resources[SystemColors.HighlightTextBrushKey] = new SolidColorBrush(ParseColor(isDark ? "FFFFFF" : "202B3A"));
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ThemeSettingsPath)!);
+            File.WriteAllText(ThemeSettingsPath, JsonSerializer.Serialize(new { isDark }));
+        }
+        catch { /* La préférence reste appliquée à la session même si l'écriture échoue. */ }
     }
 
     private void SetBrush(string key, string hex) =>

@@ -91,3 +91,5 @@ C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGM
 C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\obj\Release\net8.0-windows\PictureFilePickerWindow.g.cs
 C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\obj\Release\net8.0-windows\ModernDialog.baml
 C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\obj\Release\net8.0-windows\ModernDialog.g.cs
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\obj\Release\net8.0-windows\MapTilePickerWindow.baml
+C:\Users\Pavilion\Desktop\RPGMakerXP.Modern-Prototype\RPGMakerXP.Modern\src\RPGMakerXP.Modern.App\obj\Release\net8.0-windows\MapTilePickerWindow.g.cs

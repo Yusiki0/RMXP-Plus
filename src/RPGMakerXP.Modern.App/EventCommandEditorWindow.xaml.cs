@@ -108,6 +108,7 @@ public partial class EventCommandEditorWindow : Window
     private TextBox? _transferYInput;
     private TextBox? _transferXVarInput;
     private TextBox? _transferYVarInput;
+    private Button? _transferChooseTileButton;
     private ComboBox? _transferDirectionInput;
     private ComboBox? _transferFadeInput;
     // Party resource change 125-128
@@ -1697,6 +1698,9 @@ public partial class EventCommandEditorWindow : Window
         _transferYInput = NumericInput(y, 80);
         xyRow.Children.Add(_transferYInput);
         coordPanel.Children.Add(xyRow);
+        _transferChooseTileButton = new Button { Content = "Choisir la position sur la carte…", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 8), Padding = new Thickness(10, 6, 10, 6) };
+        _transferChooseTileButton.Click += (_, _) => OpenTransferTilePicker();
+        coordPanel.Children.Add(_transferChooseTileButton);
 
         var xyVarRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
         xyVarRow.Children.Add(new TextBlock { Text = "Var X", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
@@ -1758,8 +1762,10 @@ public partial class EventCommandEditorWindow : Window
             // When destination is by variables, coordinates are also by variables in classic RMXP UI,
             // but the native parameters keep independent flags — we keep both editable.
             var coordByVar = _transferCoordVarOption?.IsChecked == true;
+            bool destModeDirect() => _transferVariableOption?.IsChecked != true;
             if (_transferXInput != null) _transferXInput.IsEnabled = !coordByVar;
             if (_transferYInput != null) _transferYInput.IsEnabled = !coordByVar;
+            if (_transferChooseTileButton != null) _transferChooseTileButton.IsEnabled = !coordByVar && destModeDirect();
             if (_transferXVarInput != null) _transferXVarInput.IsEnabled = coordByVar;
             if (_transferYVarInput != null) _transferYVarInput.IsEnabled = coordByVar;
         }
@@ -1768,6 +1774,29 @@ public partial class EventCommandEditorWindow : Window
         _transferCoordDirectOption.Checked += (_, _) => RefreshTransferModes();
         _transferCoordVarOption.Checked += (_, _) => RefreshTransferModes();
         RefreshTransferModes();
+    }
+
+    private void OpenTransferTilePicker()
+    {
+        if (string.IsNullOrWhiteSpace(_projectRoot) || _transferMapInput == null)
+        {
+            ModernDialog.Show(this, "Ouvrez un projet pour prévisualiser ses cartes.", "Sélecteur de position",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var mapId = GetComboId(_transferMapInput, 1);
+        var x = int.TryParse(_transferXInput?.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedX) ? parsedX : 0;
+        var y = int.TryParse(_transferYInput?.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedY) ? parsedY : 0;
+        var picker = new MapTilePickerWindow(_projectRoot, _databaseNames, mapId, x, y) { Owner = this };
+        if (picker.ShowDialog() != true) return;
+        if (_transferMapInput.ItemsSource is IEnumerable<KeyValuePair<int, string>> maps && !maps.Any(m => m.Key == picker.SelectedMapId))
+        {
+            // Les listes de cartes proviennent de la base de données du projet; cette branche ne devrait être nécessaire que pour une carte ajoutée en session.
+            _transferMapInput.ItemsSource = maps.Append(new KeyValuePair<int, string>(picker.SelectedMapId, $"{picker.SelectedMapId:D3}: Carte {picker.SelectedMapId}")).ToList();
+        }
+        _transferMapInput.SelectedValue = picker.SelectedMapId;
+        if (_transferXInput != null) _transferXInput.Text = picker.SelectedX.ToString(CultureInfo.InvariantCulture);
+        if (_transferYInput != null) _transferYInput.Text = picker.SelectedY.ToString(CultureInfo.InvariantCulture);
     }
 
     private ComboBox CreateMapCombo(IReadOnlyDictionary<int, string>? names, int selectedId)

@@ -26,6 +26,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (Application.Current is App app)
+            DarkThemeMenuItem.IsChecked = app.IsDarkTheme;
 
         _mapLoadingTimer = new System.Windows.Threading.DispatcherTimer
         {

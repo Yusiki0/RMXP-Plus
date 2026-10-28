@@ -96,6 +96,39 @@ public partial class EventEditorWindow : Window
         _isInitializing = false;
     }
 
+    private void AddEventPageButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_projectRoot) || _mapId <= 0)
+        {
+            ModernDialog.Show(this, "La création de page nécessite un événement lié à une carte enregistrable.",
+                "Page indisponible", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try
+        {
+            if (_currentPageIndex >= 0 && _currentPageIndex < _mapEvent.Pages.Count)
+                _pendingPageEdits[_mapEvent.Pages[_currentPageIndex].Index] = ReadPageEditor();
+            EventMapEditor.AddPage(_projectRoot, _mapId, _mapEvent.Id);
+            _mapEvent = ProjectService.LoadMap(_projectRoot, _mapId, _databaseNames).Events[_mapEvent.Id] is { } refreshed
+                ? new MapEvent { Id = refreshed.Id, Name = refreshed.Name, X = refreshed.X, Y = refreshed.Y, PagesCount = refreshed.PagesCount, Pages = refreshed.Pages }
+                : _mapEvent;
+            PageSelector.SelectionChanged -= PageSelector_SelectionChanged;
+            PageSelector.Items.Clear();
+            foreach (var page in _mapEvent.Pages) PageSelector.Items.Add($"Page {page.Index}");
+            PageSummaryText.Text = $"{_mapEvent.Pages.Count} page(s)";
+            PageSelector.SelectedIndex = _mapEvent.Pages.Count - 1;
+            _currentPageIndex = PageSelector.SelectedIndex;
+            DisplayPage(_mapEvent.Pages[_currentPageIndex]);
+            PageSelector.SelectionChanged += PageSelector_SelectionChanged;
+            _mapChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            ModernDialog.Show(this, $"Impossible d’ajouter la page :\n{ex.Message}", "Création de page",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void PageSelector_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (_isInitializing || PageSelector.SelectedIndex < 0 || PageSelector.SelectedIndex >= _mapEvent.Pages.Count)
@@ -126,8 +159,10 @@ public partial class EventEditorWindow : Window
         {
             PopulatePageEditor(pendingEdit);
             UpdateGraphicPreview(ToMapEventPage(pendingEdit));
-            CommandList.ItemsSource = page.Commands;
-            CommandCountText.Text = CommandCount(page.Commands);
+            // La page sélectionnée doit refléter la version courante du modèle, pas une ancienne liste.
+            var currentPage = _mapEvent.Pages[PageSelector.SelectedIndex];
+            CommandList.ItemsSource = currentPage.Commands;
+            CommandCountText.Text = CommandCount(currentPage.Commands);
         }
         else
             DisplayPage(page);

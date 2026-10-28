@@ -683,7 +683,7 @@ public static class RpgMakerDecoder
         [352] = "Menu sauvegarde",
         [353] = "Game Over",
         [354] = "Écran titre",
-        [401] = "Suite du message",
+        [401] = "",
         [402] = "Choix",
         [403] = "Annulation du choix",
         [404] = "Fin des choix",

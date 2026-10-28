@@ -145,11 +145,9 @@
                         <TextBlock x:Name="PageSummaryText" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                     </StackPanel>
                 </StackPanel>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Bottom">
-                    <Button Content="Valider" IsDefault="True" Margin="0,0,4,0" Click="OkEventEditButton_Click"/>
-                    <Button Content="Appliquer" Margin="4,0,4,0" Click="ApplyEventEditButton_Click"/>
-                    <Button Content="Annuler" IsCancel="True" Margin="4,0,0,0" Click="CancelEventEditButton_Click"/>
-                </StackPanel>
+                <Button Grid.Column="3" Content="＋ Nouvelle page" Padding="12,7"
+                        VerticalAlignment="Center" Click="AddEventPageButton_Click"
+                        ToolTip="Ajouter une page à cet événement"/>
             </Grid>
         </Border>
 
@@ -157,8 +155,16 @@
         <Border DockPanel.Dock="Bottom" Background="Transparent"
                 BorderBrush="{DynamicResource ThemeColor1F2A38}" BorderThickness="0,1,0,0"
                 Padding="0,8,0,0" Margin="0,8,0,0">
-            <TextBlock Text="Les modifications sont appliquées à l’événement. Ctrl+S enregistre le projet."
-                       Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Les modifications sont appliquées à l’événement. Ctrl+S enregistre le projet."
+                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Valider" IsDefault="True" Margin="0,0,4,0" Click="OkEventEditButton_Click"/>
+                    <Button Content="Appliquer" Margin="4,0,4,0" Click="ApplyEventEditButton_Click"/>
+                    <Button Content="Annuler" IsCancel="True" Margin="4,0,0,0" Click="CancelEventEditButton_Click"/>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- MAIN LAYOUT -->
@@ -373,6 +379,12 @@
                                                    Foreground="{DynamicResource ThemeColor8292A7}"
                                                    FontSize="10" Margin="4,0,8,0"
                                                    VerticalAlignment="Center"/>
+                                        <Border x:Name="DialogueEmbed" Grid.Column="1" Background="#172B3A"
+                                                BorderBrush="#2D718A" BorderThickness="1,0,0,0"
+                                                CornerRadius="4" Padding="9,6" Margin="0,1,0,1" Visibility="Collapsed">
+                                            <TextBlock x:Name="DialogueText" Text="{Binding DisplayText}"
+                                                       Foreground="#B9E8F5" FontSize="12" TextWrapping="Wrap" LineHeight="18"/>
+                                        </Border>
                                         <TextBlock x:Name="CommandText" Grid.Column="1" Text="{Binding DisplayText}"
                                                    Foreground="{DynamicResource ThemeColorE2E8F0}" FontSize="12" TextWrapping="Wrap"
                                                    LineHeight="18" VerticalAlignment="Center"/>
@@ -403,7 +415,8 @@
                                 </Grid>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding Category}" Value="Dialogue">
-                                        <Setter TargetName="CommandText" Property="Foreground" Value="{DynamicResource ThemeColor7DD3FC}"/>
+                                        <Setter TargetName="DialogueEmbed" Property="Visibility" Value="Visible"/>
+                                        <Setter TargetName="CommandText" Property="Visibility" Value="Collapsed"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Category}" Value="Flow">
                                         <Setter TargetName="CommandText" Property="Foreground" Value="{DynamicResource ThemeColorD8B4FE}"/>
