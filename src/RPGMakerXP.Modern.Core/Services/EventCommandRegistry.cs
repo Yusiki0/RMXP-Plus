@@ -8,7 +8,9 @@ public static class EventCommandRegistry
     private static readonly IReadOnlyDictionary<int, EventCommandDefinition> Definitions =
         new Dictionary<int, EventCommandDefinition>
         {
-            [101] = Text(101, "Message", "Messages", ""),
+            [101] = new(101, "Message", "Messages",
+                () => new EventCommandEdit { Code = 101, Parameters = [new RubyString(""), new RubyFixnum(0), new RubyFixnum(0), new RubyFixnum(2)] },
+                c => c.MessageText is not null || c.Parameters.Count == 4 ? null : "La commande Message attend ses quatre paramètres d’en-tête RMXP."),
             [102] = new(102, "Choix", "Messages",
                 () => new EventCommandEdit { Code = 102, Parameters = EventCommandParameterJson.Deserialize("""[["Choix 1","Choix 2"],0]""") },
                 ValidateChoices),

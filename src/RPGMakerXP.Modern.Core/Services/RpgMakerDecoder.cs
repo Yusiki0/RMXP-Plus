@@ -1,4 +1,4 @@
-using RPGMakerXP.Modern.Core.Models;
+﻿using RPGMakerXP.Modern.Core.Models;
 using RPGMakerXP.Modern.Core.Rgss;
 using RPGMakerXP.Modern.Core.RubyMarshal;
 
@@ -163,8 +163,8 @@ public static class RpgMakerDecoder
         if (commands == null)
             return [];
 
-        var decoded = commands.Elements
-            .OfType<RubyObject>()
+        var nativeCommands = commands.Elements.OfType<RubyObject>().ToArray();
+        var decoded = nativeCommands
             .Select(command => DecodeEventCommand(command, databaseNames))
             .ToArray();
         var result = new List<EventCommand>(decoded.Length);
@@ -172,13 +172,8 @@ public static class RpgMakerDecoder
         for (var index = 0; index < decoded.Length; index++)
         {
             var command = decoded[index];
-            if (command.Code == 209)
-            {
-                result.Add(command);
-                while (index + 1 < decoded.Length && decoded[index + 1].Code == 509)
-                    index++;
-                continue;
-            }
+            // Afficher les commandes natives une par une, comme dans RMXP.
+            // Chaque 401 reste une ligne indépendante au lieu d'être fusionnée au 101.
 
             if (command.Category != "Script")
             {
@@ -254,7 +249,9 @@ public static class RpgMakerDecoder
             Indent = indent,
             DisplayText = code == 0
                 ? GetInt(command, "indent") == 0 ? "Double-cliquez ici pour ajouter une commande" : string.Empty
-                : isRubyScript || details.Length == 0 ? commandName : $"{commandName} : {details}",
+                : code == 401 && parameters?.Elements.FirstOrDefault() is RubyString messageLine
+                    ? $"Continuer le texte : {messageLine.Text}"
+                    : isRubyScript || details.Length == 0 ? commandName : $"{commandName} : {details}",
             Category = code == 0 ? "Insertion" : GetEventCommandCategory(code),
             ScriptText = scriptText,
             RouteCommands = routeCommands,
@@ -683,7 +680,7 @@ public static class RpgMakerDecoder
         [352] = "Menu sauvegarde",
         [353] = "Game Over",
         [354] = "Écran titre",
-        [401] = "",
+        [401] = "Suite du message",
         [402] = "Choix",
         [403] = "Annulation du choix",
         [404] = "Fin des choix",

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -43,6 +43,9 @@ public partial class EventEditorWindow : Window
         Action? mapChanged = null)
     {
         InitializeComponent();
+        // Le sélecteur n'était relié à aucun événement dans le XAML : changer de page
+        // modifiait seulement la sélection visuelle, sans recharger les champs.
+        PageSelector.SelectionChanged += PageSelector_SelectionChanged;
         CommandList.ContextMenu = BuildCommandContextMenu();
         _mapEvent = mapEvent;
         _assetResolver = assetResolver;
@@ -98,35 +101,122 @@ public partial class EventEditorWindow : Window
 
     private void AddEventPageButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_projectRoot) || _mapId <= 0)
-        {
-            ModernDialog.Show(this, "La création de page nécessite un événement lié à une carte enregistrable.",
-                "Page indisponible", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
+        if (_isInitializing) return;
+
         try
         {
-            if (_currentPageIndex >= 0 && _currentPageIndex < _mapEvent.Pages.Count)
+            if (_currentPageIndex >= 0)
                 _pendingPageEdits[_mapEvent.Pages[_currentPageIndex].Index] = ReadPageEditor();
-            EventMapEditor.AddPage(_projectRoot, _mapId, _mapEvent.Id);
-            _mapEvent = ProjectService.LoadMap(_projectRoot, _mapId, _databaseNames).Events[_mapEvent.Id] is { } refreshed
-                ? new MapEvent { Id = refreshed.Id, Name = refreshed.Name, X = refreshed.X, Y = refreshed.Y, PagesCount = refreshed.PagesCount, Pages = refreshed.Pages }
-                : _mapEvent;
-            PageSelector.SelectionChanged -= PageSelector_SelectionChanged;
-            PageSelector.Items.Clear();
-            foreach (var page in _mapEvent.Pages) PageSelector.Items.Add($"Page {page.Index}");
-            PageSummaryText.Text = $"{_mapEvent.Pages.Count} page(s)";
-            PageSelector.SelectedIndex = _mapEvent.Pages.Count - 1;
-            _currentPageIndex = PageSelector.SelectedIndex;
-            DisplayPage(_mapEvent.Pages[_currentPageIndex]);
-            PageSelector.SelectionChanged += PageSelector_SelectionChanged;
-            _mapChanged?.Invoke();
         }
-        catch (Exception ex)
+        catch (ArgumentException ex)
         {
-            ModernDialog.Show(this, $"Impossible d’ajouter la page :\n{ex.Message}", "Création de page",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            ModernDialog.Show(this, ex.Message, "Paramètre de page invalide",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
         }
+
+        var maxIndex = 0;
+        foreach (var p in _mapEvent.Pages)
+            if (p.Index > maxIndex) maxIndex = p.Index;
+        var nextIndex = maxIndex + 1;
+
+        var newPage = new MapEventPage
+        {
+            Index = nextIndex,
+            Trigger = 0
+        };
+        _mapEvent = CopyEventWithPages(_mapEvent, _mapEvent.Pages.Append(newPage).ToArray());
+
+        var edit = ToEventPageEdit(newPage);
+        _pendingPageEdits.Add(nextIndex, edit);
+
+        PageSelector.Items.Clear();
+        foreach (var p in _mapEvent.Pages)
+            PageSelector.Items.Add($"Page {p.Index}");
+
+        PageSelector.SelectedIndex = _mapEvent.Pages.Count - 1;
+        _currentPageIndex = PageSelector.SelectedIndex;
+
+        DisplayPage(newPage);
+
+        PageSummaryText.Text = $"{_mapEvent.Pages.Count} page(s)";
+        PageSelector.IsEnabled = true;
+        PageSettingsPanel.IsEnabled = true;
+
+    }
+
+    private void DeleteEventPageButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing || _currentPageIndex < 0 || PageSelector.SelectedIndex < 0)
+            return;
+
+        var currentAppearedPage = _mapEvent.Pages[_currentPageIndex];
+
+        var shouldRemove = ModernDialog.Show(
+            this,
+            $"Voulez-vous vraiment supprimer la page {currentAppearedPage.Index}?\n\n" +
+            "Cette action est irréversible.",
+            "Supprimer la page",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question) == MessageBoxResult.Yes;
+
+        if (!shouldRemove)
+            return;
+
+        try
+        {
+            _pendingPageEdits[_mapEvent.Pages[_currentPageIndex].Index] = ReadPageEditor();
+        }
+        catch (ArgumentException ex)
+        {
+            ModernDialog.Show(this, ex.Message, "Paramètre de page invalide",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _pendingPageEdits.Remove(currentAppearedPage.Index);
+        _mapEvent = CopyEventWithPages(_mapEvent,
+            _mapEvent.Pages.Where((_, index) => index != _currentPageIndex).ToArray());
+
+        PageSelector.Items.Clear();
+        foreach (var p in _mapEvent.Pages)
+            PageSelector.Items.Add($"Page {p.Index}");
+
+        if (_mapEvent.Pages.Count > 0)
+        {
+            var newIndex = Math.Min(_currentPageIndex, _mapEvent.Pages.Count - 1);
+            PageSelector.SelectedIndex = newIndex;
+            _currentPageIndex = newIndex;
+            var page = _mapEvent.Pages[newIndex];
+            if (_pendingPageEdits.TryGetValue(page.Index, out var pendingEdit))
+            {
+                PopulatePageEditor(pendingEdit);
+                UpdateGraphicPreview(ToMapEventPage(pendingEdit));
+                CommandList.ItemsSource = page.Commands;
+                CommandCountText.Text = CommandCount(page.Commands);
+            }
+            else
+            {
+                DisplayPage(page);
+            }
+        }
+        else
+        {
+            ClearPage();
+        }
+
+        PageSummaryText.Text = $"{_mapEvent.Pages.Count} page(s)";
+        if (_mapEvent.Pages.Count > 0)
+        {
+            PageSelector.IsEnabled = true;
+            PageSettingsPanel.IsEnabled = true;
+        }
+        else
+        {
+            PageSelector.IsEnabled = false;
+            PageSettingsPanel.IsEnabled = false;
+        }
+
     }
 
     private void PageSelector_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -159,10 +249,8 @@ public partial class EventEditorWindow : Window
         {
             PopulatePageEditor(pendingEdit);
             UpdateGraphicPreview(ToMapEventPage(pendingEdit));
-            // La page sélectionnée doit refléter la version courante du modèle, pas une ancienne liste.
-            var currentPage = _mapEvent.Pages[PageSelector.SelectedIndex];
-            CommandList.ItemsSource = currentPage.Commands;
-            CommandCountText.Text = CommandCount(currentPage.Commands);
+            CommandList.ItemsSource = page.Commands;
+            CommandCountText.Text = CommandCount(page.Commands);
         }
         else
             DisplayPage(page);
@@ -628,15 +716,59 @@ public partial class EventEditorWindow : Window
             var scriptText = original.Code == 355
                 ? EventMapEditor.ReadScriptText(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, rawIndex)
                 : null;
+            string? messageText = null;
+            if (original.Code == 401)
+            {
+                messageText = original.Parameters.FirstOrDefault() is RubyString continuationText
+                    ? continuationText.Text
+                    : string.Empty;
+            }
+            if (original.Code == 101)
+            {
+                var nativeCommands = EventMapEditor.ReadCommands(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1);
+                var messageLines = new List<string>();
+                // Les 401 sont la source native du texte dans RMXP. Ne pas filtrer les
+                // chaînes vides : elles représentent des lignes vides intentionnelles.
+                for (var i = rawIndex + 1; i < nativeCommands.Count && nativeCommands[i].Code == 401; i++)
+                {
+                    var parameters = nativeCommands[i].Parameters;
+                    messageLines.Add(parameters.FirstOrDefault() switch
+                    {
+                        RubyString text => text.Text,
+                        _ => string.Empty
+                    });
+                }
+                messageText = string.Join("\n", messageLines);
+
+                // Certains fichiers non standards stockent la première ligne directement
+                // dans le 101. N'utiliser ce repli que lorsqu'aucun 401 n'est présent.
+                if (messageLines.Count == 0)
+                {
+                    var inlineText = original.Parameters.OfType<RubyString>()
+                        .Select(value => value.Text)
+                        .Where(value => !string.IsNullOrEmpty(value))
+                        .ToArray();
+                    if (inlineText.Length > 0)
+                        messageText = string.Join("\n", inlineText);
+                }
+            }
+
             var editor = new EventCommandEditorWindow(
                 original,
                 scriptText,
                 _databaseNames,
                 _projectRoot,
-                _assetResolver.RtpPath) { Owner = this };
+                _assetResolver.RtpPath,
+                messageText) { Owner = this };
             if (editor.ShowDialog() == true && editor.EditedCommand is { } edited)
             {
-                EventMapEditor.ReplaceCommand(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, rawIndex, edited);
+                if (original.Code == 101 && editor.EditedMessageText is { } editedMessage)
+                    EventMapEditor.ReplaceMessageText(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, rawIndex, editedMessage);
+                else if (original.Code == 401 && editor.EditedMessageText is { } editedLine)
+                    EventMapEditor.ReplaceCommand(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, rawIndex,
+                        original with { Parameters = [new RubyString(editedLine)] });
+                else
+                    EventMapEditor.ReplaceCommand(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1, rawIndex, edited);
                 ReloadCommands(rawIndex);
             }
         }
@@ -781,67 +913,62 @@ public partial class EventEditorWindow : Window
 
     private int RawCommandIndex(int visibleIndex)
     {
-        // The decoded list includes editor-only blank rows beneath choice branches.
-        // Translate the selected row back to the underlying native command index.
-        if (visibleIndex >= 0 && CommandList.Items.Count > 0)
-            visibleIndex -= CommandList.Items.Cast<EventCommand>().Take(visibleIndex)
-                .Count(item => item.IsInsertionSlot && !item.IsNativeInsertionSlot);
-        var all = EventMapEditor.ReadCommands(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1);
-        var visible = 0;
-        for (var raw = 0; raw < all.Count; raw++)
+        if (visibleIndex < 0 || visibleIndex >= CommandList.Items.Count)
+            throw new ArgumentOutOfRangeException(nameof(visibleIndex));
+
+        var native = EventMapEditor.ReadCommands(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1);
+        var raw = 0;
+        for (var visible = 0; visible <= visibleIndex; visible++)
         {
-            if (visible == visibleIndex) return raw;
-            if (all[raw].Code == 209)
-            {
-                while (raw + 1 < all.Count && all[raw + 1].Code == 509)
+            if (CommandList.Items[visible] is not EventCommand item)
+                throw new InvalidOperationException("Ligne de commande invalide.");
+
+            // Les lignes d'insertion synthétiques n'existent pas dans la liste native.
+            if (item.IsInsertionSlot && !item.IsNativeInsertionSlot)
+                continue;
+
+            if (visible == visibleIndex)
+                return raw;
+
+            if (raw >= native.Count)
+                throw new ArgumentOutOfRangeException(nameof(visibleIndex));
+
+            var code = native[raw].Code;
+            raw++;
+            // Le décodeur présente un bloc Ruby (355 + suites 655) sur une seule ligne.
+            // Il faut donc sauter les 655 natifs avant de faire correspondre la ligne visible suivante.
+            if (code == 355)
+                while (raw < native.Count && native[raw].Code == 655)
                     raw++;
-                visible++;
-            }
-            else if (all[raw].Code is not 355 and not 655) visible++;
-            else
-            {
-                while (raw + 1 < all.Count && all[raw + 1].Code == 655)
-                    raw++;
-                visible++;
-            }
         }
+
         throw new ArgumentOutOfRangeException(nameof(visibleIndex));
     }
 
     private int VisibleCommandIndex(int rawIndex)
     {
-        var all = EventMapEditor.ReadCommands(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1);
+        var native = EventMapEditor.ReadCommands(_projectRoot!, _mapId, _mapEvent.Id, _currentPageIndex + 1);
         var visible = 0;
-        for (var raw = 0; raw < all.Count; raw++)
+        var raw = 0;
+        while (raw < native.Count)
         {
+            // Ignore les lignes d'insertion purement visuelles.
+            while (visible < CommandList.Items.Count &&
+                   CommandList.Items[visible] is EventCommand slot &&
+                   slot.IsInsertionSlot && !slot.IsNativeInsertionSlot)
+                visible++;
+
             if (raw == rawIndex)
-            {
-                var realRow = 0;
-                for (var row = 0; row < CommandList.Items.Count; row++)
-                {
-                    if (CommandList.Items[row] is not EventCommand item ||
-                        item.IsInsertionSlot && !item.IsNativeInsertionSlot)
-                        continue;
-                    if (realRow == visible)
-                        return row;
-                    realRow++;
-                }
-                return Math.Max(0, CommandList.Items.Count - 1);
-            }
-            if (all[raw].Code == 209)
-            {
-                while (raw + 1 < all.Count && all[raw + 1].Code == 509)
+                return Math.Min(visible, Math.Max(0, CommandList.Items.Count - 1));
+
+            var code = native[raw].Code;
+            raw++;
+            if (code == 355)
+                while (raw < native.Count && native[raw].Code == 655)
                     raw++;
-                visible++;
-            }
-            else if (all[raw].Code is not 355 and not 655) visible++;
-            else
-            {
-                while (raw + 1 < all.Count && all[raw + 1].Code == 655)
-                    raw++;
-                visible++;
-            }
+            visible++;
         }
+
         return Math.Min(visible, Math.Max(0, CommandList.Items.Count - 1));
     }
 
@@ -934,6 +1061,45 @@ public partial class EventEditorWindow : Window
             return false;
         }
     }
+
+    private static MapEvent CopyEventWithPages(MapEvent source, IReadOnlyList<MapEventPage> pages) => new()
+    {
+        Id = source.Id,
+        Name = source.Name,
+        X = source.X,
+        Y = source.Y,
+        PagesCount = pages.Count,
+        Pages = pages
+    };
+
+    private static EventPageEdit ToEventPageEdit(MapEventPage page) => new()
+    {
+        Switch1Valid = page.Switch1Valid,
+        Switch1Id = page.Switch1Id,
+        Switch2Valid = page.Switch2Valid,
+        Switch2Id = page.Switch2Id,
+        VariableValid = page.VariableValid,
+        VariableId = page.VariableId,
+        VariableValue = page.VariableValue,
+        SelfSwitchValid = page.SelfSwitchValid,
+        SelfSwitch = page.SelfSwitch,
+        TileId = page.TileId,
+        CharacterName = page.CharacterName,
+        CharacterHue = page.CharacterHue,
+        Direction = page.Direction,
+        Pattern = page.Pattern,
+        Opacity = page.Opacity,
+        BlendType = page.BlendType,
+        MoveType = page.MoveType,
+        MoveSpeed = page.MoveSpeed,
+        MoveFrequency = page.MoveFrequency,
+        WalkAnime = page.WalkAnime,
+        StepAnime = page.StepAnime,
+        DirectionFix = page.DirectionFix,
+        Through = page.Through,
+        AlwaysOnTop = page.AlwaysOnTop,
+        Trigger = page.Trigger
+    };
 
     private void PopulatePageEditor(MapEventPage page)
     {

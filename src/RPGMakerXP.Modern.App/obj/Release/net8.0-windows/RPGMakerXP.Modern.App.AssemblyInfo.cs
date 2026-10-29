@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("RPGMakerXP.Modern.App")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+10646befe27b35fd88611ce36b9e1c76248bb448")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+fede3d0ed28ba6d75f980384ba3c0f597010934f")]
 [assembly: System.Reflection.AssemblyProductAttribute("RPGMakerXP.Modern.App")]
 [assembly: System.Reflection.AssemblyTitleAttribute("RPGMakerXP.Modern.App")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

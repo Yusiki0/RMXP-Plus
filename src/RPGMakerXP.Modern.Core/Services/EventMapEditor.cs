@@ -1,4 +1,4 @@
-using RPGMakerXP.Modern.Core.Models;
+﻿using RPGMakerXP.Modern.Core.Models;
 using RPGMakerXP.Modern.Core.RubyMarshal;
 
 namespace RPGMakerXP.Modern.Core.Services;
@@ -211,6 +211,31 @@ public static class EventMapEditor
         if (index < 0 || index > commands.Count || indent < 0) throw new ArgumentOutOfRangeException(nameof(index));
         commands.Elements.Insert(index, ToRuby(new EventCommandEdit { Code = 112, Indent = indent })); commands.Elements.Insert(index + 1, ToRuby(new EventCommandEdit { Code = 413, Indent = indent })); ValidateStructure(commands);
     });
+    /// <summary>Replaces only the 401 text continuations after a native RMXP 101 message header.</summary>
+    public static void ReplaceMessageText(string root, int mapId, int eventId, int pageIndex, int index, string text) => ChangeCommands(root, mapId, eventId, pageIndex, commands =>
+    {
+        var commandIndex = Command(index, commands);
+        if (GetCode(commands.Elements[commandIndex]) != 101)
+            throw new InvalidOperationException("La commande sélectionnée n’est pas un début de message (101).");
+
+        var insertAt = commandIndex + 1;
+        while (insertAt < commands.Elements.Count && GetCode(commands.Elements[insertAt]) == 401)
+            commands.Elements.RemoveAt(insertAt);
+
+        var lines = (text ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        // RMXP représente le texte par une ou plusieurs commandes 401 ; même une ligne unique doit être conservée.
+        foreach (var line in lines)
+        {
+            commands.Elements.Insert(insertAt++, ToRuby(new EventCommandEdit
+            {
+                Code = 401,
+                Indent = (int)(((RubyObject)commands.Elements[commandIndex]).GetInstanceVariable<RubyFixnum>("indent")?.Value ?? 0),
+                Parameters = [new RubyString(line)]
+            }));
+        }
+        ValidateStructure(commands);
+    });
+
     public static void ReplaceCommand(string root, int mapId, int eventId, int pageIndex, int index, EventCommandEdit command) => ChangeCommands(root, mapId, eventId, pageIndex, commands =>
     {
         ValidateCommand(command);
@@ -395,6 +420,20 @@ public static class EventMapEditor
 
     private static void InsertCommandBlock(RubyArray commands, int index, EventCommandEdit command)
     {
+        if (command.Code == 101)
+        {
+            // Un nouveau message doit toujours posséder au moins une ligne 401,
+            // même vide, sinon il apparaît comme un en-tête sans texte dans RMXP.
+            commands.Elements.Insert(index, ToRuby(command));
+            commands.Elements.Insert(index + 1, ToRuby(new EventCommandEdit
+            {
+                Code = 401,
+                Indent = command.Indent,
+                Parameters = [new RubyString(string.Empty)]
+            }));
+            return;
+        }
+
         if (command.Code != 355)
         {
             commands.Elements.Insert(index, ToRuby(command));

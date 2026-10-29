@@ -8,6 +8,8 @@ public sealed record EventCommandEdit
     public required int Code { get; init; }
     public int Indent { get; init; }
     public IReadOnlyList<RubyValue> Parameters { get; init; } = [];
+    /// <summary>Combined editor text for a native Show Text (101) block; continuation lines remain native 401 commands.</summary>
+    public string? MessageText { get; init; }
 }
 
 public sealed record EventCommandDefinition(
