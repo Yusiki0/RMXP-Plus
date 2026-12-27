@@ -19,7 +19,9 @@ public partial class EventCommandPickerWindow : Window
 
     public int? SelectedCode { get; private set; }
 
-    public EventCommandPickerWindow()
+    private static string? _lastCategory;
+
+    public EventCommandPickerWindow(bool inTroop = false)
     {
         InitializeComponent();
         _definitions = EventCommandRegistry.Supported.ToList();
@@ -32,7 +34,8 @@ public partial class EventCommandPickerWindow : Window
                 CategoryIcon(category),
                 _definitions.Count(d => d.Category == category)));
         }
-        if (_categories.Count > 0) CategoryList.SelectedIndex = 0;
+        CategoryList.SelectedItem = _categories.FirstOrDefault(c => c.Name == (_lastCategory ?? (inTroop ? "Combat" : null))) ?? _categories.FirstOrDefault();
+        Loaded += (_, _) => SearchBox.Focus();
     }
 
     private static int CategorySort(string category) => category switch
@@ -108,7 +111,8 @@ public partial class EventCommandPickerWindow : Window
         122 => "Modifie une ou plusieurs variables selon une opération native.",
         123 => "Active ou désactive un interrupteur local A, B, C ou D.",
         355 => "Exécute du code Ruby RGSS.",
-        _ => "Ouvre un formulaire de paramètres structuré adapté aux données natives de cette commande."
+        _ => Ui.CommandForms.Hint(code) is { Length: > 0 } hint ? hint
+            : Ui.CommandForms.HasForm(code) ? "Ouvre ses réglages avant l'insertion." : "S'insère directement : cette commande n'a pas de réglage."
     };
 
     private void ClearDetails()
@@ -126,13 +130,20 @@ public partial class EventCommandPickerWindow : Window
     {
         if (CommandItems.SelectedItem is not EventCommandDefinition definition) return;
         SelectedCode = definition.Code;
+        _lastCategory = (CategoryList.SelectedItem as CategoryItem)?.Name;
         DialogResult = true;
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) { DialogResult = false; e.Handled = true; }
-        else if (e.Key == Key.Enter && CommandItems.IsKeyboardFocusWithin) { ChooseSelected(); e.Handled = true; }
+        else if (e.Key is Key.Down or Key.Up && SearchBox.IsKeyboardFocusWithin && CommandItems.Items.Count > 0)
+        {
+            CommandItems.SelectedIndex = Math.Clamp(CommandItems.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, CommandItems.Items.Count - 1);
+            CommandItems.ScrollIntoView(CommandItems.SelectedItem);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter) { ChooseSelected(); e.Handled = true; }
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;

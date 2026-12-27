@@ -3,6 +3,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
   <Application.Resources>
+   <ResourceDictionary>
+    <ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary>
+        <FontFamily x:Key="OutfitFont">pack://application:,,,/Assets/Fonts/#Outfit</FontFamily>
+      </ResourceDictionary>
+      <ResourceDictionary Source="Themes/Shared.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
     <SolidColorBrush x:Key="WindowBrush" Color="#10151E"/>
     <SolidColorBrush x:Key="PanelBrush" Color="#171E29"/>
     <SolidColorBrush x:Key="PanelRaisedBrush" Color="#1D2633"/>
@@ -56,7 +63,6 @@
     </Style>
 
     <Style TargetType="{x:Type TextBlock}">
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
     </Style>
 
@@ -172,7 +178,7 @@
                 <Setter TargetName="SearchBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="SearchBorder" Property="Opacity" Value="0.5"/>
+                <Setter Property="Opacity" Value="0.5"/>
               </Trigger>
               <Trigger Property="Text" Value="">
                 <Setter TargetName="SearchHint" Property="Visibility" Value="Visible"/>
@@ -184,6 +190,7 @@
     </Style>
 
     <Style x:Key="BaseButtonStyle" TargetType="{x:Type Button}">
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="Background" Value="{DynamicResource ThemeColor222D3B}"/>
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
@@ -203,7 +210,7 @@
                     BorderThickness="{TemplateBinding BorderThickness}"
                     CornerRadius="5"
                     Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center"
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="Center"
                                 RecognizesAccessKey="True"/>
             </Border>
@@ -255,7 +262,7 @@
                     BorderThickness="{TemplateBinding BorderThickness}"
                     CornerRadius="5"
                     Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center"
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="Center"
                                 RecognizesAccessKey="True"/>
             </Border>
@@ -293,7 +300,7 @@
                     BorderThickness="{TemplateBinding BorderThickness}"
                     CornerRadius="5"
                     Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center"
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="Center"
                                 RecognizesAccessKey="True"/>
             </Border>
@@ -337,7 +344,7 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="9,6"/>
       <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
-      <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}"/>
+      <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}"/>
       <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template">
@@ -348,8 +355,7 @@
                     BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}"
                     CornerRadius="5">
-              <ScrollViewer x:Name="PART_ContentHost"
-                            Margin="{TemplateBinding Padding}"/>
+              <ScrollViewer x:Name="PART_ContentHost"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
@@ -393,6 +399,7 @@
                 <ContentPresenter Margin="{TemplateBinding Padding}"
                                   Content="{TemplateBinding SelectionBoxItem}"
                                   ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                  ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                   TextElement.Foreground="{TemplateBinding Foreground}"
                                   VerticalAlignment="Center"
                                   HorizontalAlignment="Left"
@@ -443,7 +450,7 @@
                 <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="ComboBorder" Property="Opacity" Value="0.5"/>
+                <Setter Property="Opacity" Value="0.5"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -701,12 +708,6 @@
       </Setter>
     </Style>
 
-    <Style TargetType="{x:Type MenuItem}">
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-      <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-    </Style>
-
     <Style TargetType="{x:Type Label}">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="FontFamily" Value="{StaticResource OutfitFont}"/>
@@ -745,8 +746,10 @@
       </Setter>
     </Style>
     <Style TargetType="{x:Type ScrollBar}">
-      <Setter Property="Width" Value="8"/>
-      <Setter Property="Height" Value="8"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Width" Value="10"/>
+      <Setter Property="Height" Value="10"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -767,13 +770,13 @@
             <ControlTemplate.Triggers>
               <Trigger Property="Orientation" Value="Horizontal">
                 <Setter Property="Width" Value="Auto"/>
-                <Setter Property="Height" Value="8"/>
+                <Setter Property="Height" Value="10"/>
                 <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
                 <Setter TargetName="DecreaseButton" Property="Command" Value="{x:Static ScrollBar.PageLeftCommand}"/>
                 <Setter TargetName="IncreaseButton" Property="Command" Value="{x:Static ScrollBar.PageRightCommand}"/>
               </Trigger>
               <Trigger Property="Orientation" Value="Vertical">
-                <Setter Property="Width" Value="8"/>
+                <Setter Property="Width" Value="10"/>
                 <Setter Property="Height" Value="Auto"/>
               </Trigger>
             </ControlTemplate.Triggers>
@@ -781,5 +784,6 @@
         </Setter.Value>
       </Setter>
     </Style>
+   </ResourceDictionary>
   </Application.Resources>
 </Application>

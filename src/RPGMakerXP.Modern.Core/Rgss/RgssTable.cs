@@ -104,5 +104,30 @@ public sealed class RgssTable
 
     public short Get(int x, int y = 0, int z = 0) => this[x, y, z];
 
+    /// <summary>Sérialise la table au format binaire attendu par RGSS.</summary>
+    public byte[] ToBytes()
+    {
+        var bytes = new byte[20 + _data.Length * 2];
+        BitConverter.TryWriteBytes(bytes.AsSpan(0), Dimensions);
+        BitConverter.TryWriteBytes(bytes.AsSpan(4), XSize);
+        BitConverter.TryWriteBytes(bytes.AsSpan(8), YSize);
+        BitConverter.TryWriteBytes(bytes.AsSpan(12), ZSize);
+        BitConverter.TryWriteBytes(bytes.AsSpan(16), _data.Length);
+        Buffer.BlockCopy(_data, 0, bytes, 20, _data.Length * 2);
+        return bytes;
+    }
+
+    /// <summary>Copie redimensionnée ; les nouvelles cases reçoivent <paramref name="fill"/>.</summary>
+    public RgssTable Resized(int xsize, int ysize = 1, int zsize = 1, short fill = 0)
+    {
+        var result = new RgssTable(Dimensions, xsize, ysize, zsize, new short[xsize * ysize * zsize]);
+        if (fill != 0) Array.Fill(result._data, fill);
+        for (var z = 0; z < Math.Min(zsize, ZSize); z++)
+            for (var y = 0; y < Math.Min(ysize, YSize); y++)
+                for (var x = 0; x < Math.Min(xsize, XSize); x++)
+                    result[x, y, z] = this[x, y, z];
+        return result;
+    }
+
     public override string ToString() => $"RgssTable({XSize}x{YSize}x{ZSize}, Dim={Dimensions})";
 }

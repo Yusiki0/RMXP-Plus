@@ -1,0 +1,167 @@
+<UserControl x:Class="RPGMakerXP.Modern.Controls.CommandListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:RPGMakerXP.Modern.Controls"
+             Focusable="False">
+    <UserControl.Resources>
+        <controls:EventCommandIndentWidthConverter x:Key="EventCommandIndentWidthConverter"/>
+        <controls:EventCommandIndentGuidesConverter x:Key="EventCommandIndentGuidesConverter"/>
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <TextBlock DockPanel.Dock="Right" Text="Entrée : insérer · Espace : modifier · clic droit : plus d'options"
+                       Foreground="{DynamicResource MutedBrush}" FontSize="10" VerticalAlignment="Center"/>
+            <TextBlock x:Name="CountText" Foreground="{DynamicResource MutedBrush}" FontSize="11"/>
+        </DockPanel>
+        <ListBox x:Name="CommandList" Background="Transparent" BorderThickness="0" Padding="0,4"
+                 AlternationCount="2" ItemContainerStyle="{StaticResource CommandListItemStyle}"
+                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                 SelectionMode="Extended" Foreground="{DynamicResource TextBrush}"
+                 MouseDoubleClick="CommandList_MouseDoubleClick"
+                 PreviewMouseRightButtonDown="CommandList_PreviewMouseRightButtonDown"
+                 PreviewKeyDown="CommandList_PreviewKeyDown"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+        <ListBox.ItemTemplate>
+            <DataTemplate>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <ItemsControl Grid.Column="0"
+                                  ItemsSource="{Binding Indent, Converter={StaticResource EventCommandIndentGuidesConverter}}"
+                                  Width="{Binding Indent, Converter={StaticResource EventCommandIndentWidthConverter}}"
+                                  VerticalAlignment="Stretch">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Width="16" HorizontalAlignment="Left">
+                                    <Border Width="1" Margin="0,0,6,0"
+                                            HorizontalAlignment="Right" Background="{DynamicResource ThemeColor222D3D}"/>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid Grid.Column="1" Margin="0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Border x:Name="InsertionSlot"
+                                Grid.ColumnSpan="2"
+                                MinHeight="24"
+                                Padding="4,2"
+                                Visibility="Collapsed">
+                            <DockPanel LastChildFill="True">
+                                <TextBlock DockPanel.Dock="Left" Text="◆"
+                                           Foreground="{DynamicResource AccentBrush}"
+                                           FontSize="10" Margin="0,0,8,0"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="Double-cliquez ici pour ajouter une commande"
+                                           Foreground="{DynamicResource MutedBrush}"
+                                           FontSize="11" FontStyle="Italic"
+                                           VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                        <TextBlock x:Name="CommandMarker" Grid.Column="0" Text="◆"
+                                   Foreground="{DynamicResource ThemeColor8292A7}"
+                                   FontSize="10" Margin="4,0,8,0"
+                                   VerticalAlignment="Center"/>
+                        <Border x:Name="DialogueEmbed" Grid.Column="1" Background="{DynamicResource ThemeColor17212D}"
+                                BorderBrush="{DynamicResource ThemeColor378CE8}" BorderThickness="1,0,0,0"
+                                CornerRadius="4" Padding="9,6" Margin="0,1,0,1" Visibility="Collapsed">
+                            <TextBlock x:Name="DialogueText" Text="{Binding DisplayText}"
+                                       Foreground="{DynamicResource TextBrush}" FontSize="12" TextWrapping="Wrap" LineHeight="18"/>
+                        </Border>
+                        <TextBlock x:Name="CommandText" Grid.Column="1" Text="{Binding DisplayText}"
+                                   Foreground="{DynamicResource ThemeColorE2E8F0}" FontSize="12" TextWrapping="Wrap"
+                                   LineHeight="18" VerticalAlignment="Center"/>
+                        <Border x:Name="RouteBlock" Grid.Row="1" Grid.Column="1"
+                                Background="{DynamicResource ThemeColor0A0E14}" CornerRadius="4"
+                                Padding="8,6" Margin="0,6,0,2">
+                            <ItemsControl ItemsSource="{Binding RouteCommands}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,2">
+                                            <Ellipse Width="5" Height="5" Fill="{DynamicResource ThemeColor93C5FD}"
+                                                     Margin="2,0,8,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding}" Foreground="{DynamicResource ThemeColorCBD5E1}"
+                                                       FontFamily="Consolas" FontSize="10.5" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                        <Border x:Name="ScriptBlock" Grid.Row="2" Grid.Column="1"
+                                Background="{DynamicResource ThemeColor0A0E14}" CornerRadius="4"
+                                Padding="10,8" Margin="0,6,0,2">
+                            <controls:RubySyntaxTextBlock Code="{Binding ScriptText}"
+                                TextWrapping="Wrap" FontFamily="Consolas" FontSize="11.5"
+                                LineHeight="17" Foreground="{DynamicResource ThemeColorCBD5E1}"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Category}" Value="Dialogue">
+                        <Setter TargetName="DialogueEmbed" Property="Visibility" Value="Visible"/>
+                        <Setter TargetName="CommandText" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Category}" Value="Flow">
+                        <Setter TargetName="CommandText" Property="Foreground" Value="{DynamicResource ThemeColorD8B4FE}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Category}" Value="Data">
+                        <Setter TargetName="CommandText" Property="Foreground" Value="{DynamicResource ThemeColorFDE047}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Category}" Value="Movement">
+                        <Setter TargetName="CommandText" Property="Foreground" Value="{DynamicResource ThemeColor93C5FD}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Category}" Value="Screen">
+                        <Setter TargetName="CommandText" Property="Foreground" Value="{DynamicResource ThemeColorFCA5A5}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Category}" Value="Audio">
+                        <Setter TargetName="CommandText" Property="Foreground" Value="{DynamicResource ThemeColorF472B6}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Category}" Value="Script">
+                        <Setter TargetName="CommandText" Property="Foreground" Value="{DynamicResource ThemeColor86EFAC}"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding ScriptText}" Value="{x:Null}">
+                        <Setter TargetName="ScriptBlock" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding ScriptText}" Value="">
+                        <Setter TargetName="ScriptBlock" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding RouteCommands.Count}" Value="0">
+                        <Setter TargetName="RouteBlock" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Category}" Value="Insertion">
+                        <Setter TargetName="CommandText" Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                        <Setter TargetName="CommandText" Property="FontStyle" Value="Italic"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsInsertionSlot}" Value="True">
+                        <Setter TargetName="CommandText" Property="Visibility" Value="Collapsed"/>
+                        <Setter TargetName="CommandMarker" Property="Visibility" Value="Collapsed"/>
+                        <Setter TargetName="InsertionSlot" Property="Visibility" Value="Visible"/>
+                        <Setter TargetName="RouteBlock" Property="Visibility" Value="Collapsed"/>
+                        <Setter TargetName="ScriptBlock" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding StructureRole}" Value="Start">
+                        <Setter TargetName="CommandText" Property="FontWeight" Value="SemiBold"/>
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</UserControl>

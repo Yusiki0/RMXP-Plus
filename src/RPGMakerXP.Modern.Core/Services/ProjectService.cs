@@ -36,7 +36,7 @@ public sealed class ProjectService
         {
             try
             {
-                var lines = File.ReadAllLines(iniPath);
+                var lines = ProjectFactory.ReadIniText(iniPath).Split('\n');
                 foreach (var line in lines)
                 {
                     if (line.Trim().StartsWith("Title=", StringComparison.OrdinalIgnoreCase))
@@ -69,11 +69,11 @@ public sealed class ProjectService
         // Chargement de MapInfos.rxdata
         var mapInfosPath = Path.Combine(dataDir, "MapInfos.rxdata");
         var maps = new List<MapInfo>();
-        if (File.Exists(mapInfosPath))
+        if (ProjectStaging.Exists(mapInfosPath))
         {
             try
             {
-                var data = File.ReadAllBytes(mapInfosPath);
+                var data = ProjectStaging.Read(mapInfosPath);
                 maps = RpgMakerDecoder.DecodeMapInfos(data);
                 diagnostics.Add($"{maps.Count} carte(s) répertoriée(s) dans MapInfos.rxdata.");
             }
@@ -90,11 +90,11 @@ public sealed class ProjectService
         // Chargement de Tilesets.rxdata
         var tilesets = new Dictionary<int, TilesetData>();
         var tilesetsPath = Path.Combine(dataDir, "Tilesets.rxdata");
-        if (File.Exists(tilesetsPath))
+        if (ProjectStaging.Exists(tilesetsPath))
         {
             try
             {
-                var data = File.ReadAllBytes(tilesetsPath);
+                var data = ProjectStaging.Read(tilesetsPath);
                 tilesets = RpgMakerDecoder.DecodeTilesets(data);
                 diagnostics.Add($"{tilesets.Count} tileset(s) chargé(s) depuis Tilesets.rxdata.");
             }
@@ -111,18 +111,15 @@ public sealed class ProjectService
         ProjectDatabaseNames databaseNames;
         try
         {
-            byte[]? ReadOptional(string name)
-            {
-                var path = Path.Combine(dataDir, name);
-                return File.Exists(path) ? File.ReadAllBytes(path) : null;
-            }
+            byte[]? ReadOptional(string name) => ProjectStaging.ReadOptional(Path.Combine(dataDir, name));
             databaseNames = RpgMakerDecoder.DecodeDatabaseNames(
                 ReadOptional("System.rxdata"),
                 ReadOptional("Items.rxdata"),
                 ReadOptional("Weapons.rxdata"),
                 ReadOptional("Armors.rxdata"),
                 ReadOptional("Skills.rxdata"),
-                ReadOptional("States.rxdata"));
+                ReadOptional("States.rxdata"),
+                ReadOptional);
             diagnostics.Add($"Noms de base chargés : {databaseNames.Switches.Count} interrupteur(s), {databaseNames.Variables.Count} variable(s), {databaseNames.Items.Count} objet(s).");
         }
         catch (Exception ex)
@@ -134,17 +131,7 @@ public sealed class ProjectService
         // Enrich database names with map titles from MapInfos for teleport / transfer selectors.
         if (maps.Count > 0)
         {
-            databaseNames = new ProjectDatabaseNames
-            {
-                Switches = databaseNames.Switches,
-                Variables = databaseNames.Variables,
-                Items = databaseNames.Items,
-                Weapons = databaseNames.Weapons,
-                Armors = databaseNames.Armors,
-                Skills = databaseNames.Skills,
-                States = databaseNames.States,
-                Maps = maps.ToDictionary(m => m.Id, m => m.Name)
-            };
+            databaseNames = WithMaps(databaseNames, maps);
         }
 
         return new RpgMakerProject
@@ -162,6 +149,13 @@ public sealed class ProjectService
             MissingAssets = missingAssets
         };
     }
+
+    public static ProjectDatabaseNames WithMaps(ProjectDatabaseNames n, IEnumerable<MapInfo> maps) => new()
+    {
+        Switches = n.Switches, Variables = n.Variables, Items = n.Items, Weapons = n.Weapons, Armors = n.Armors, Skills = n.Skills,
+        States = n.States, Actors = n.Actors, Classes = n.Classes, Enemies = n.Enemies, Troops = n.Troops, Animations = n.Animations,
+        CommonEvents = n.CommonEvents, Tilesets = n.Tilesets, Elements = n.Elements, Maps = maps.ToDictionary(m => m.Id, m => m.Name)
+    };
 
     public static MapData LoadMap(string projectRoot, int mapId, ProjectDatabaseNames? databaseNames = null)
     {
@@ -386,50 +380,7 @@ public sealed class ProjectService
         page.Through == edit.Through && page.AlwaysOnTop == edit.AlwaysOnTop &&
         page.Trigger == edit.Trigger;
 
-    private static RubyString CreateEditedString(RubyString original, string value)
-    {
-        var isUtf8 = original.InstanceVariables.TryGetValue("@E", out var encodingFlag) &&
-            encodingFlag is RubyBool { Value: true };
-        if (!isUtf8)
-        {
-            try
-            {
-                _ = new System.Text.UTF8Encoding(false, true).GetString(original.RawBytes);
-                isUtf8 = original.RawBytes.Any(b => b >= 0x80);
-            }
-            catch (System.Text.DecoderFallbackException)
-            {
-                isUtf8 = false;
-            }
-        }
-
-        byte[] bytes;
-        if (isUtf8)
-        {
-            bytes = System.Text.Encoding.UTF8.GetBytes(value);
-        }
-        else
-        {
-            try
-            {
-                bytes = System.Text.Encoding.GetEncoding(
-                    System.Text.Encoding.Latin1.CodePage,
-                    EncoderFallback.ExceptionFallback,
-                    DecoderFallback.ExceptionFallback).GetBytes(value);
-            }
-            catch (EncoderFallbackException ex)
-            {
-                throw new InvalidOperationException(
-                    "Le nom contient des caractères impossibles à encoder avec le jeu de caractères du projet.",
-                    ex);
-            }
-        }
-
-        var edited = new RubyString(bytes);
-        foreach (var (name, instanceValue) in original.InstanceVariables)
-            edited.InstanceVariables[name] = instanceValue;
-        return edited;
-    }
+    private static RubyString CreateEditedString(RubyString original, string value) => RubyValueExtensions.EditString(original, value);
 
     public static string ResolveRootDirectory(string path)
     {

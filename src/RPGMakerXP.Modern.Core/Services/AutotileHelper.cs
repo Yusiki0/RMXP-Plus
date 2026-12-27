@@ -34,13 +34,13 @@ public static class AutotileHelper
             [26, 27, 10, 33], [04, 27, 10, 33], [26, 05, 10, 33], [04, 05, 10, 33],
             [26, 27, 10, 11], [04, 27, 10, 11], [26, 05, 10, 11], [04, 05, 10, 11],
             [24, 25, 30, 31], [24, 05, 30, 31], [24, 25, 30, 11], [24, 05, 30, 11],
-            [14, 15, 20, 21], [14, 15, 20, 11], [14, 05, 20, 21], [14, 05, 20, 11],
-            [28, 29, 34, 35], [04, 29, 34, 35], [28, 29, 10, 35], [04, 29, 10, 35],
+            [14, 15, 20, 21], [14, 15, 20, 11], [14, 15, 10, 21], [14, 15, 10, 11],
+            [28, 29, 34, 35], [28, 29, 10, 35], [04, 29, 34, 35], [04, 29, 10, 35],
             [38, 39, 44, 45], [04, 39, 44, 45], [38, 05, 44, 45], [04, 05, 44, 45],
-            [24, 29, 30, 35], [14, 15, 44, 45], [38, 39, 20, 21], [16, 17, 22, 23],
-            [16, 17, 22, 11], [16, 05, 22, 23], [16, 05, 22, 11], [12, 13, 18, 19],
-            [12, 13, 10, 19], [04, 13, 18, 19], [04, 13, 10, 19], [36, 37, 42, 43],
-            [36, 27, 42, 33], [36, 27, 42, 11], [04, 27, 42, 33], [40, 41, 46, 47]
+            [24, 29, 30, 35], [14, 15, 44, 45], [12, 13, 18, 19], [12, 13, 18, 11],
+            [16, 17, 22, 23], [16, 17, 10, 23], [40, 41, 46, 47], [04, 41, 46, 47],
+            [36, 37, 42, 43], [36, 05, 42, 43], [12, 17, 18, 23], [12, 13, 42, 43],
+            [36, 41, 42, 47], [16, 17, 46, 47], [12, 17, 42, 47], [00, 01, 06, 07]
         ];
 
         var result = new AutotilePattern[48];
@@ -63,6 +63,37 @@ public static class AutotileHelper
         var col = index % 6;
         var row = index / 6;
         return new SubTileCoords(col * SubTileSize, row * SubTileSize);
+    }
+
+    /// <summary>
+    /// Forme (0 à 47) d'un autotile selon ses huit voisines de même famille, dans l'ordre utilisé par RMXP.
+    /// </summary>
+    public static int ShapeFor(bool topLeft, bool top, bool topRight, bool left, bool right, bool bottomLeft, bool bottom, bool bottomRight)
+    {
+        // Un coin rentrant n'existe que si ses deux côtés adjacents sont reliés.
+        var tl = left && top && !topLeft ? 1 : 0;
+        var tr = top && right && !topRight ? 1 : 0;
+        var br = right && bottom && !bottomRight ? 1 : 0;
+        var bl = left && bottom && !bottomLeft ? 1 : 0;
+        return (left, top, right, bottom) switch
+        {
+            (true, true, true, true) => tl + tr * 2 + br * 4 + bl * 8,
+            (false, true, true, true) => 16 + tr + br * 2,
+            (true, false, true, true) => 20 + br + bl * 2,
+            (true, true, false, true) => 24 + bl + tl * 2,
+            (true, true, true, false) => 28 + tl + tr * 2,
+            (false, true, false, true) => 32,
+            (true, false, true, false) => 33,
+            (false, false, true, true) => 34 + br,
+            (true, false, false, true) => 36 + bl,
+            (true, true, false, false) => 38 + tl,
+            (false, true, true, false) => 40 + tr,
+            (false, false, false, true) => 42,
+            (false, false, true, false) => 43,
+            (false, true, false, false) => 44,
+            (true, false, false, false) => 45,
+            (false, false, false, false) => 46
+        };
     }
 
     /// <summary>

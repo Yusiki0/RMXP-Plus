@@ -198,6 +198,12 @@ public static class RubyMarshalWriter
 
         private void WriteFixnum(long value)
         {
+            if (value == 0)
+            {
+                stream.WriteByte(0);
+                return;
+            }
+
             if (value is >= -123 and <= 122)
             {
                 stream.WriteByte(unchecked((byte)(sbyte)(value < 0 ? value - 5 : value + 5)));
@@ -207,12 +213,12 @@ public static class RubyMarshalWriter
             if (value is < int.MinValue or > int.MaxValue)
                 throw new RubyMarshalException($"Fixnum hors limites Ruby Marshal 4.8 : {value}.");
 
-            var byteCount = 1;
-            while (byteCount < 4 &&
-                   (value < -(1L << (byteCount * 8 - 1)) ||
-                    value >= (1L << (byteCount * 8 - 1))))
+            // Même forme canonique que Ruby : le nombre d'octets s'arrête dès que le reste vaut 0 (ou -1).
+            var byteCount = 0;
+            for (var rest = value; byteCount < 4; rest >>= 8)
             {
                 byteCount++;
+                if (rest >> 8 == (value < 0 ? -1 : 0)) break;
             }
 
             stream.WriteByte(unchecked((byte)(value < 0 ? -byteCount : byteCount)));

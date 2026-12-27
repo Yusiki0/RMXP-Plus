@@ -8,8 +8,10 @@ public sealed record EventCommandEdit
     public required int Code { get; init; }
     public int Indent { get; init; }
     public IReadOnlyList<RubyValue> Parameters { get; init; } = [];
-    /// <summary>Combined editor text for a native Show Text (101) block; continuation lines remain native 401 commands.</summary>
-    public string? MessageText { get; init; }
+    /// <summary>Condition (111) : présence d'une branche « Sinon ».</summary>
+    public bool HasElse { get; init; }
+    /// <summary>Boutique (302) : articles [type, id], écrits en 302 puis 605.</summary>
+    public IReadOnlyList<(int Kind, int Id)>? Goods { get; init; }
 }
 
 public sealed record EventCommandDefinition(
