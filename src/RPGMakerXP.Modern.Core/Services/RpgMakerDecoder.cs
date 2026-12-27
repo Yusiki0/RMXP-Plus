@@ -158,79 +158,56 @@ public static class RpgMakerDecoder
         };
     }
 
-    private static IReadOnlyList<EventCommand> DecodeEventCommands(RubyArray? commands, ProjectDatabaseNames? databaseNames)
+    /// <summary>Lignes d'affichage d'une liste native ; <see cref="EventCommand.RawIndex"/> relie chaque ligne à sa commande.</summary>
+    public static IReadOnlyList<EventCommand> DecodeEventCommands(RubyArray? commands, ProjectDatabaseNames? databaseNames)
     {
         if (commands == null)
             return [];
 
-        var nativeCommands = commands.Elements.OfType<RubyObject>().ToArray();
-        var decoded = nativeCommands
-            .Select(command => DecodeEventCommand(command, databaseNames))
+        var decoded = commands.Elements
+            .Select((command, index) => DecodeEventCommand(command as RubyObject ?? new RubyObject("nil"), index, databaseNames))
             .ToArray();
         var result = new List<EventCommand>(decoded.Length);
 
         for (var index = 0; index < decoded.Length; index++)
         {
             var command = decoded[index];
-            // Afficher les commandes natives une par une, comme dans RMXP.
-            // Chaque 401 reste une ligne indépendante au lieu d'être fusionnée au 101.
+            // Les étapes 509 sont déjà affichées sous leur commande Déplacer.
+            if (command.Code == 509 && index > 0 && decoded[index - 1].Code is 209 or 509)
+                continue;
 
-            if (command.Category != "Script")
+            if (command.Category == "Script")
             {
-                result.Add(command);
-                // Older event lists can omit RMXP's stored blank command after an empty branch.
-                if (command.Code is 402 or 403)
+                var scriptLines = new List<string> { command.ScriptText ?? string.Empty };
+                while (index + 1 < decoded.Length && decoded[index + 1].Code == 655)
+                    scriptLines.Add(decoded[++index].ScriptText ?? string.Empty);
+                result.Add(command with
                 {
-                    var hasNativeInsertionSlot = false;
-                    for (var nextIndex = index + 1; nextIndex < decoded.Length; nextIndex++)
-                    {
-                        var next = decoded[nextIndex];
-                        if ((next.Indent == command.Indent && next.Code is 402 or 403) ||
-                            (next.Code == 404 && next.Indent == command.Indent))
-                            break;
-                        if (next.IsNativeInsertionSlot && next.Indent == command.Indent + 1)
-                        {
-                            hasNativeInsertionSlot = true;
-                            break;
-                        }
-                    }
-                    if (hasNativeInsertionSlot)
-                        continue;
-
-                    result.Add(new EventCommand
-                    {
-                        Code = 0,
-                        Indent = command.Indent + 1,
-                        DisplayText = string.Empty,
-                        Category = "Insertion",
-                        IsInsertionSlot = true
-                    });
-                }
+                    DisplayText = command.Code == 355 ? "Script Ruby" : "Suite du script Ruby",
+                    ScriptText = string.Join(Environment.NewLine, scriptLines)
+                });
                 continue;
             }
 
-            var hasScriptStart = command.Code == 355;
-            var scriptLines = new List<string> { command.ScriptText ?? string.Empty };
-            while (index + 1 < decoded.Length && decoded[index + 1].Code == 655)
+            result.Add(command);
+            // Des listes anciennes omettent la commande vide que RMXP garde à la fin d'une branche.
+            if (command.Code is 402 or 403 or 601 or 602 or 603)
             {
-                index++;
-                scriptLines.Add(decoded[index].ScriptText ?? string.Empty);
+                var hasSlot = false;
+                for (var next = index + 1; next < decoded.Length && !hasSlot; next++)
+                {
+                    if (decoded[next].Indent <= command.Indent && decoded[next].Code != 0) break;
+                    hasSlot = decoded[next].IsNativeInsertionSlot && decoded[next].Indent == command.Indent + 1;
+                }
+                if (!hasSlot)
+                    result.Add(new EventCommand { Indent = command.Indent + 1, Category = "Insertion", IsInsertionSlot = true, RawIndex = command.RawIndex + 1 });
             }
-
-            result.Add(new EventCommand
-            {
-                Code = command.Code,
-                Indent = command.Indent,
-                DisplayText = hasScriptStart ? "Script Ruby" : "Suite du script Ruby",
-                Category = "Script",
-                ScriptText = string.Join(Environment.NewLine, scriptLines)
-            });
         }
 
         return result;
     }
 
-    private static EventCommand DecodeEventCommand(RubyObject command, ProjectDatabaseNames? databaseNames)
+    private static EventCommand DecodeEventCommand(RubyObject command, int rawIndex, ProjectDatabaseNames? databaseNames)
     {
         var code = GetInt(command, "code");
         var parameters = command.GetInstanceVariable<RubyArray>("parameters");
@@ -240,18 +217,23 @@ public static class RpgMakerDecoder
         var scriptText = isRubyScript && parameters?.Elements.FirstOrDefault() is RubyString script
             ? script.Text
             : null;
-        var routeCommands = code == 209 ? FormatMoveRouteCommands(parameters) : [];
+        var routeCommands = code == 209 ? FormatMoveRouteCommands(parameters, databaseNames) : [];
         var indent = GetInt(command, "indent");
 
         return new EventCommand
         {
             Code = code,
+            RawIndex = rawIndex,
             Indent = indent,
             DisplayText = code == 0
                 ? GetInt(command, "indent") == 0 ? "Double-cliquez ici pour ajouter une commande" : string.Empty
-                : code == 401 && parameters?.Elements.FirstOrDefault() is RubyString messageLine
-                    ? $"Continuer le texte : {messageLine.Text}"
-                    : isRubyScript || details.Length == 0 ? commandName : $"{commandName} : {details}",
+                : code == 101
+                    ? $"Message : {parameters?.Elements.FirstOrDefault().AsText()}"
+                    : code == 401 && parameters?.Elements.FirstOrDefault() is RubyString messageLine
+                        ? string.IsNullOrEmpty(messageLine.Text)
+                            ? "Continuer le texte :"
+                            : $"Continuer le texte : {messageLine.Text}"
+                        : isRubyScript || details.Length == 0 ? commandName : $"{commandName} : {details}",
             Category = code == 0 ? "Insertion" : GetEventCommandCategory(code),
             ScriptText = scriptText,
             RouteCommands = routeCommands,
@@ -262,33 +244,10 @@ public static class RpgMakerDecoder
         };
     }
 
-    private static IReadOnlyList<string> FormatMoveRouteCommands(RubyArray? parameters)
-    {
-        if (parameters?.Elements.ElementAtOrDefault(1) is not RubyObject route ||
-            route.GetInstanceVariable<RubyArray>("@list") is not { } commands)
-            return [];
-
-        return commands.Elements
-            .OfType<RubyObject>()
-            .Select(command =>
-            {
-                var code = command.GetInstanceVariable<RubyFixnum>("@code")?.AsInt32 ?? -1;
-                var name = MoveRouteCommandNames.TryGetValue(code, out var commandName)
-                    ? commandName
-                    : $"Commande de déplacement {code}";
-                var commandParameters = command.GetInstanceVariable<RubyArray>("@parameters");
-                var values = commandParameters?.Elements
-                    .Select(value => code == 44 && value is RubyObject audio && audio.ClassName == "RPG::AudioFile"
-                        ? audio.GetInstanceVariable<RubyString>("@name")?.Text ?? "son"
-                        : FormatEventParameter(value))
-                    .Where(value => !string.IsNullOrWhiteSpace(value))
-                    .ToArray() ?? [];
-                return (code, text: values.Length == 0 ? name : $"{name} · {string.Join(", ", values)}");
-            })
-            .Where(command => command.code != 0)
-            .Select(command => command.text)
-            .ToArray();
-    }
+    private static IReadOnlyList<string> FormatMoveRouteCommands(RubyArray? parameters, ProjectDatabaseNames? names) =>
+        parameters?.Elements.ElementAtOrDefault(1) is RubyObject route
+            ? route.Arr("list").Elements.Where(step => EventCommandList.Code(step) != 0).Select(step => CommandSummary.DescribeMove(step, names)).ToArray()
+            : [];
 
     private static string FormatMoveRouteSummary(RubyArray parameters)
     {
@@ -322,23 +281,8 @@ public static class RpgMakerDecoder
         if (code == 209)
             return FormatMoveRouteSummary(parameters);
 
-        var formattedParameters = parameters.Elements.Select(FormatEventParameter).ToArray();
-        if (databaseNames != null)
-        {
-            if (code == 111 && parameters.Count > 1 && parameters[0] is RubyFixnum conditionType)
-            {
-                if (conditionType.Value == 0)
-                    FormatDatabaseId(formattedParameters, parameters, 1, databaseNames.Switches, databaseNames.FormatSwitch);
-                else if (conditionType.Value == 1)
-                {
-                    FormatDatabaseId(formattedParameters, parameters, 1, databaseNames.Variables, databaseNames.FormatVariable);
-                    if (parameters.Count > 4 && parameters[3] is RubyFixnum { Value: 1 })
-                        FormatDatabaseId(formattedParameters, parameters, 4, databaseNames.Variables, databaseNames.FormatVariable);
-                }
-            }
-        }
-
-        return string.Join(", ", formattedParameters.Where(text => text.Length > 0));
+        return CommandSummary.Describe(code, parameters, databaseNames)
+            ?? string.Join(", ", parameters.Elements.Select(FormatEventParameter).Where(text => text.Length > 0));
     }
 
     private static string FormatSwitchCommand(RubyArray parameters, ProjectDatabaseNames? databaseNames)
@@ -405,7 +349,7 @@ public static class RpgMakerDecoder
             1 => $"Variable {databaseNames?.FormatVariable(first) ?? $"#{first}"}",
             2 => $"Valeur aléatoire entre {first} et {second}",
             3 => $"Nombre d'objets {databaseNames?.FormatItem(first) ?? $"#{first}"}",
-            4 => $"Allié #{first} · {FormatActorParameter(second)}",
+            4 => $"{(databaseNames != null && databaseNames.Actors.ContainsKey(first) ? ProjectDatabaseNames.Format(databaseNames.Actors, first, "Allié") : $"Allié #{first}")} · {FormatActorParameter(second)}",
             5 => $"Ennemi #{first} · {FormatBattlerParameter(second)}",
             6 => $"{FormatCharacter(first)} · {FormatCharacterParameter(second)}",
             7 => $"Autre · {FormatOtherVariable(first)}",
@@ -413,33 +357,10 @@ public static class RpgMakerDecoder
         };
     }
 
-    private static string FormatActorParameter(int parameter) => parameter switch
-    {
-        0 => "Niveau",
-        1 => "Expérience",
-        2 => "PV",
-        3 => "PM",
-        4 => "PV max",
-        5 => "PM max",
-        6 => "Force",
-        7 => "Dextérité",
-        8 => "Agilité",
-        9 => "Intelligence",
-        _ => $"caractéristique #{parameter}"
-    };
+    private static string FormatActorParameter(int parameter) => Label(CommandSummary.ActorParameters, parameter);
+    private static string Label(string[] labels, int index) => index >= 0 && index < labels.Length ? labels[index] : $"caractéristique #{index}";
 
-    private static string FormatBattlerParameter(int parameter) => parameter switch
-    {
-        0 => "PV",
-        1 => "PM",
-        2 => "PV max",
-        3 => "PM max",
-        4 => "Force",
-        5 => "Dextérité",
-        6 => "Agilité",
-        7 => "Intelligence",
-        _ => $"caractéristique #{parameter}"
-    };
+    private static string FormatBattlerParameter(int parameter) => Label(CommandSummary.EnemyParameters, parameter);
 
     private static string FormatCharacter(int characterId) => characterId switch
     {
@@ -448,28 +369,9 @@ public static class RpgMakerDecoder
         _ => $"Événement #{characterId}"
     };
 
-    private static string FormatCharacterParameter(int parameter) => parameter switch
-    {
-        0 => "Coordonnée X",
-        1 => "Coordonnée Y",
-        2 => "Direction",
-        3 => "Coordonnée écran X",
-        4 => "Coordonnée écran Y",
-        5 => "Tag de terrain",
-        _ => $"caractéristique #{parameter}"
-    };
+    private static string FormatCharacterParameter(int parameter) => Label(CommandSummary.CharacterParameters, parameter);
 
-    private static string FormatOtherVariable(int parameter) => parameter switch
-    {
-        0 => "ID de la carte",
-        1 => "Nombre d'alliés",
-        2 => "Argent",
-        3 => "Pas",
-        4 => "Temps de jeu",
-        5 => "Chronomètre",
-        6 => "Nombre de sauvegardes",
-        _ => $"donnée #{parameter}"
-    };
+    private static string FormatOtherVariable(int parameter) => Label(CommandSummary.OtherValues, parameter);
 
     private static int GetParameterInt(RubyArray parameters, int index) =>
         index < parameters.Count && parameters[index] is RubyFixnum number ? (int)number.Value : 0;
@@ -483,22 +385,11 @@ public static class RpgMakerDecoder
             ? formatName(id)
             : $"{kind} #{id}";
 
-    private static void FormatDatabaseId(
-        string[] formattedParameters,
-        RubyArray parameters,
-        int index,
-        IReadOnlyDictionary<int, string> names,
-        Func<int, string> formatName)
-    {
-        if (index < parameters.Count && parameters[index] is RubyFixnum id)
-            formattedParameters[index] = names.ContainsKey((int)id.Value) ? formatName((int)id.Value) : id.Value.ToString();
-    }
-
     private static string? GetEventCommandStructureRole(int code) => code switch
     {
-        102 or 111 or 112 => "Start",
-        402 or 403 or 411 => "Branch",
-        404 or 412 or 413 => "End",
+        102 or 111 or 112 or 301 => "Start",
+        402 or 403 or 411 or 601 or 602 or 603 => "Branch",
+        404 or 412 or 413 or 604 => "End",
         113 => "LoopControl",
         _ => null
     };
@@ -522,12 +413,12 @@ public static class RpgMakerDecoder
         355 or 655 => "Script",
         102 or 111 or 112 or 113 or 402 or 403 or 404 or 411 or 412 or 413 => "Structure",
         >= 101 and <= 105 or >= 401 and <= 408 => "Dialogue",
-        >= 111 and <= 119 or >= 411 and <= 413 => "Flow",
-        >= 121 and <= 139 or >= 601 and <= 604 => "Data",
+        106 or >= 111 and <= 119 or >= 411 and <= 413 => "Flow",
+        >= 121 and <= 139 or 302 or 605 or >= 311 and <= 322 => "Data",
         >= 201 and <= 210 or 509 => "Movement",
         >= 221 and <= 240 => "Screen",
         >= 241 and <= 251 => "Audio",
-        >= 301 and <= 339 => "Battle",
+        >= 301 and <= 340 or >= 601 and <= 604 => "Battle",
         _ => "Other"
     };
 
@@ -602,7 +493,7 @@ public static class RpgMakerDecoder
         [111] = "Condition",
         [112] = "Boucle",
         [113] = "Sortir de la boucle",
-        [115] = "Arrêter tous les événements",
+        [115] = "Arrêter l'événement",
         [116] = "Effacer l'événement",
         [117] = "Appeler un événement commun",
         [118] = "Étiquette",
@@ -626,14 +517,14 @@ public static class RpgMakerDecoder
         [202] = "Position d'événement",
         [203] = "Défilement de carte",
         [204] = "Options de carte",
-        [205] = "Brouillard",
-        [206] = "Teinte du brouillard",
+        [205] = "Teinte du brouillard",
+        [206] = "Opacité du brouillard",
         [207] = "Animation",
         [208] = "Transparence",
         [209] = "Déplacement",
         [210] = "Attendre la fin des déplacements",
-        [221] = "Fondu écran",
-        [222] = "Fin du fondu",
+        [221] = "Préparer une transition",
+        [222] = "Exécuter une transition",
         [223] = "Teinte écran",
         [224] = "Flash écran",
         [225] = "Secouer écran",
@@ -642,6 +533,7 @@ public static class RpgMakerDecoder
         [233] = "Tourner une image",
         [234] = "Teinte d'image",
         [235] = "Effacer une image",
+        [236] = "Météo",
         [241] = "Lire BGM",
         [242] = "Fondu BGM",
         [245] = "Lire BGS",
@@ -673,7 +565,7 @@ public static class RpgMakerDecoder
         [335] = "Faire apparaître un ennemi",
         [336] = "Transformer un ennemi",
         [337] = "Animation de combat",
-        [338] = "Dégâts ennemis",
+        [338] = "Infliger des dégâts",
         [339] = "Forcer une action",
         [340] = "Fin du combat",
         [351] = "Menu principal",
@@ -697,54 +589,6 @@ public static class RpgMakerDecoder
         [509] = "Commande de déplacement",
         [355] = "Script Ruby",
         [655] = "Suite du script Ruby"
-    };
-
-    private static readonly IReadOnlyDictionary<int, string> MoveRouteCommandNames = new Dictionary<int, string>
-    {
-        [1] = "Un pas vers le bas",
-        [2] = "Un pas vers la gauche",
-        [3] = "Un pas vers la droite",
-        [4] = "Un pas vers le haut",
-        [5] = "Un pas bas/gauche",
-        [6] = "Un pas bas/droite",
-        [7] = "Un pas haut/gauche",
-        [8] = "Un pas haut/droite",
-        [9] = "Un pas direction aléatoire",
-        [10] = "Un pas vers le héros",
-        [11] = "Fuit le héros",
-        [12] = "Un pas en avant",
-        [13] = "Un pas en arrière",
-        [15] = "Attendre",
-        [16] = "Regarde vers le bas",
-        [17] = "Regarde vers la gauche",
-        [18] = "Regarde vers la droite",
-        [19] = "Regarde vers le haut",
-        [20] = "Pivot de 90° à droite",
-        [21] = "Pivot de 90° à gauche",
-        [22] = "Pivot de 180°",
-        [23] = "Pivot de 90° au hasard",
-        [24] = "Regarde direction aléatoire",
-        [25] = "Regarde le héros",
-        [26] = "Tourne le dos au héros",
-        [27] = "Activer un interrupteur",
-        [28] = "Désactiver un interrupteur",
-        [29] = "Modifier la vitesse",
-        [30] = "Modifier la fréquence",
-        [31] = "Marche animée ON",
-        [32] = "Marche animée OFF",
-        [33] = "Animé à l’arrêt ON",
-        [34] = "Animé à l’arrêt OFF",
-        [35] = "Direction fixe ON",
-        [36] = "Direction fixe OFF",
-        [37] = "Traverse tout ON",
-        [38] = "Traverse tout OFF",
-        [39] = "Au-dessus de tout ON",
-        [40] = "Au-dessus de tout OFF",
-        [41] = "Modifier l’apparence",
-        [42] = "Modifier l’opacité",
-        [43] = "Modifier le mode de fusion",
-        [44] = "Jouer un effet sonore (SE)",
-        [45] = "Insérer un script"
     };
 
     public static Dictionary<int, TilesetData> DecodeTilesets(byte[] data)
@@ -814,8 +658,11 @@ public static class RpgMakerDecoder
         byte[]? weaponsData,
         byte[]? armorsData,
         byte[]? skillsData,
-        byte[]? statesData)
+        byte[]? statesData,
+        Func<string, byte[]?>? readOther = null)
     {
+        IReadOnlyDictionary<int, string> elements = new Dictionary<int, string>();
+        IReadOnlyDictionary<int, string> Other(string name) => DecodeDatabaseNames(readOther?.Invoke(name + ".rxdata"), name + ".rxdata");
         IReadOnlyDictionary<int, string> switches = new Dictionary<int, string>();
         IReadOnlyDictionary<int, string> variables = new Dictionary<int, string>();
 
@@ -827,6 +674,7 @@ public static class RpgMakerDecoder
 
             switches = DecodeIndexedNames(systemObject.GetInstanceVariable<RubyArray>("switches"));
             variables = DecodeIndexedNames(systemObject.GetInstanceVariable<RubyArray>("variables"));
+            elements = DecodeIndexedNames(systemObject.GetInstanceVariable<RubyArray>("elements"));
         }
 
         return new ProjectDatabaseNames
@@ -837,7 +685,15 @@ public static class RpgMakerDecoder
             Weapons = DecodeDatabaseNames(weaponsData, "Weapons.rxdata"),
             Armors = DecodeDatabaseNames(armorsData, "Armors.rxdata"),
             Skills = DecodeDatabaseNames(skillsData, "Skills.rxdata"),
-            States = DecodeDatabaseNames(statesData, "States.rxdata")
+            States = DecodeDatabaseNames(statesData, "States.rxdata"),
+            Elements = elements,
+            Actors = Other("Actors"),
+            Classes = Other("Classes"),
+            Enemies = Other("Enemies"),
+            Troops = Other("Troops"),
+            Animations = Other("Animations"),
+            CommonEvents = Other("CommonEvents"),
+            Tilesets = Other("Tilesets")
         };
     }
 
@@ -854,7 +710,7 @@ public static class RpgMakerDecoder
         for (var id = 0; id < array.Count; id++)
         {
             if (array[id] is RubyObject item &&
-                item.GetInstanceVariable<RubyString>("name") is { Text.Length: > 0 } name)
+                item.GetInstanceVariable<RubyString>("name") is { } name)
                 names[id] = name.Text;
         }
 
@@ -869,7 +725,8 @@ public static class RpgMakerDecoder
 
         for (var id = 0; id < array.Count; id++)
         {
-            if (array[id] is RubyString { Text.Length: > 0 } name)
+            // Les entrées sans nom restent sélectionnables, comme dans RMXP.
+            if (array[id] is RubyString name)
                 names[id] = name.Text;
         }
 

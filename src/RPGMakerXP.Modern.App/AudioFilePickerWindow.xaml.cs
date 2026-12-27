@@ -42,7 +42,9 @@ public partial class AudioFilePickerWindow : Window
         string projectRoot,
         string? currentName = null,
         string currentVolume = "100",
-        string currentTempo = "100")
+        string currentTempo = "100",
+        string? rtpPath = null,
+        bool testOnly = false)
     {
         InitializeComponent();
         _tempoPreviewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
@@ -57,7 +59,14 @@ public partial class AudioFilePickerWindow : Window
         VolumeSlider.Value = ParseSetting(currentVolume, 100, 0, 100);
         TempoSlider.Value = ParseSetting(currentTempo, 100, 50, 150);
         UpdateAudioSettingLabels();
-        LoadAssets(projectRoot);
+        LoadAssets(projectRoot, rtpPath);
+        if (testOnly)
+        {
+            Title = "Test audio";
+            SectionTitle.Text = $"Test audio — {_section}";
+            SectionHint.Text = "Écoutez les sons du projet et du RTP ; volume et tempo s'appliquent à l'aperçu.";
+            SelectAudioButton.Visibility = Visibility.Collapsed;
+        }
         ShowFolder(string.Empty);
         SelectCurrentAsset(currentName);
         Closed += (_, _) => StopCurrentPreview();
@@ -107,14 +116,16 @@ public partial class AudioFilePickerWindow : Window
         }
     }
 
-    private void LoadAssets(string projectRoot)
+    private void LoadAssets(string projectRoot, string? rtpPath)
     {
         var inaccessibleFolders = new List<string>();
         AddAssets(Path.Combine(projectRoot, "Audio", _section));
+        // Comme RMXP : les sons du RTP complètent ceux du projet, qui restent prioritaires.
+        if (!string.IsNullOrWhiteSpace(rtpPath)) AddAssets(Path.Combine(rtpPath, "Audio", _section));
 
         CatalogStatus.Text = _assets.Count == 0
-            ? $"Aucun fichier audio trouvé dans Audio\\{_section}."
-            : $"{_assets.Count} fichier(s) du projet";
+            ? $"Aucun fichier audio trouvé dans Audio\\{_section}, ni dans le projet ni dans le RTP."
+            : $"{_assets.Count} fichier(s), projet et RTP";
         if (inaccessibleFolders.Count > 0)
             CatalogStatus.Text += $" · {inaccessibleFolders.Count} dossier(s) inaccessible(s)";
 
@@ -162,8 +173,7 @@ public partial class AudioFilePickerWindow : Window
                         file);
 
                     var existingIndex = _assets.FindIndex(existing =>
-                        string.Equals(existing.RelativeName, relativeName, StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(existing.Extension, asset.Extension, StringComparison.OrdinalIgnoreCase));
+                        string.Equals(existing.RelativeName, relativeName, StringComparison.OrdinalIgnoreCase));
                     if (existingIndex < 0)
                         _assets.Add(asset);
                 }
@@ -433,7 +443,7 @@ public partial class AudioFilePickerWindow : Window
         OpenPreviewMedia(asset, entry, mediaPath, position, resumePlayback);
     }
 
-    private static void DecodeOggToWave(string sourcePath, string destinationPath, CancellationToken cancellationToken)
+    internal static void DecodeOggToWave(string sourcePath, string destinationPath, CancellationToken cancellationToken)
     {
         using var reader = new VorbisReader(sourcePath);
         var sourceChannels = reader.Channels;
@@ -622,6 +632,8 @@ public partial class AudioFilePickerWindow : Window
         if (AudioList.SelectedItem is not AudioListEntry entry)
             return;
 
+        if (entry.Asset is not null && SelectAudioButton.Visibility != Visibility.Visible)
+            return;
         if (entry.Asset is not null)
             SelectButton_Click(sender, e);
         else

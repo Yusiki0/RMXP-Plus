@@ -17,7 +17,7 @@
                             <Border Width="4" Margin="0,5" HorizontalAlignment="Center"
                                     Background="{DynamicResource ThemeColor2B3747}"
                                     CornerRadius="2"/>
-                            <Track x:Name="PART_Track" IsDirectionReversed="True"
+                            <Track x:Name="PART_Track"
                                    Width="24" HorizontalAlignment="Center">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton Command="{x:Static Slider.DecreaseLarge}"
@@ -224,7 +224,7 @@
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Annuler" MinWidth="90" Margin="0,0,8,0" Click="CancelButton_Click"/>
-                <Button Content="Sélectionner" MinWidth="110" IsDefault="True" Click="SelectButton_Click"/>
+                <Button x:Name="SelectAudioButton" Content="Sélectionner" MinWidth="110" IsDefault="True" Click="SelectButton_Click"/>
             </StackPanel>
         </Grid>
     </Grid>

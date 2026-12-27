@@ -43,8 +43,10 @@ public sealed class MapEventPage
     public IReadOnlyList<EventCommand> Commands { get; init; } = [];
 }
 
-public sealed class EventCommand
+public sealed record EventCommand
 {
+    /// <summary>Index de la commande native correspondante dans la liste RPG::EventCommand.</summary>
+    public int RawIndex { get; init; }
     public int Code { get; init; }
     public int Indent { get; init; }
     public string DisplayText { get; init; } = string.Empty;

@@ -9,7 +9,7 @@ public sealed class RubyMarshalReader
 {
     public const int DefaultMaxFileSize = 128 * 1024 * 1024;
     public const int DefaultMaxDepth = 512;
-    public const int DefaultMaxEntries = 250_000;
+    public const int DefaultMaxEntries = 20_000_000;
 
     private readonly byte[] _data;
     private int _position;

@@ -6,6 +6,9 @@ public sealed class AssetResolver
 {
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".bmp"];
 
+    public static readonly string[] AudioExtensions = [".ogg", ".mp3", ".wav", ".mid", ".midi", ".wma"];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, List<string>>> _directories = new(StringComparer.OrdinalIgnoreCase);
+
     public string ProjectRoot { get; }
     public string? RtpPath { get; set; }
 
@@ -158,43 +161,55 @@ public sealed class AssetResolver
         }
     }
 
-    private static string? FindFileWithExtensions(string directory, string baseName)
+    /// <summary>Ressources du projet puis du RTP, comme dans le gestionnaire de RMXP (une ressource locale masque celle du RTP).</summary>
+    public IReadOnlyList<(string Name, string Path, bool IsProject)> EnumerateAll(string category, string subCategory, bool audio = false)
     {
-        if (!Directory.Exists(directory)) return null;
-
-        // Recherche directe si une extension est déjà présente
-        var ext = Path.GetExtension(baseName);
-        if (!string.IsNullOrEmpty(ext))
+        var extensions = audio ? AudioExtensions : ImageExtensions;
+        IEnumerable<(string, string, bool)> From(string? root, bool project)
         {
-            var direct = Path.Combine(directory, baseName);
-            if (File.Exists(direct)) return direct;
+            if (string.IsNullOrWhiteSpace(root)) return [];
+            var directory = Path.Combine(root, category, subCategory);
+            return Directory.Exists(directory)
+                ? Directory.EnumerateFiles(directory)
+                    .Where(p => extensions.Contains(Path.GetExtension(p), StringComparer.OrdinalIgnoreCase))
+                    .Select(p => (Path.GetFileNameWithoutExtension(p), p, project))
+                : [];
         }
+        return From(ProjectRoot, true).Concat(From(RtpPath, false))
+            .DistinctBy(a => a.Item1, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(a => a.Item1, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
 
-        var cleanBaseName = string.IsNullOrEmpty(ext) ? baseName : Path.GetFileNameWithoutExtension(baseName);
+    public string? ResolveAudio(string section, string name) => string.IsNullOrWhiteSpace(name) ? null :
+        FindFile(Path.Combine(ProjectRoot, "Audio", section), name, AudioExtensions) ??
+        (string.IsNullOrEmpty(RtpPath) ? null : FindFile(Path.Combine(RtpPath, "Audio", section), name, AudioExtensions));
 
-        // Recherche par énumération insensible à la casse
-        try
+    private string? FindFileWithExtensions(string directory, string baseName) => FindFile(directory, baseName, ImageExtensions);
+
+    // Chaque dossier est indexé une fois : résoudre des centaines d'événements ne relit plus le disque.
+    private string? FindFile(string directory, string baseName, string[] extensions)
+    {
+        var relativeFolder = Path.GetDirectoryName(baseName.Replace('/', '\\'));
+        if (!string.IsNullOrEmpty(relativeFolder)) directory = Path.Combine(directory, relativeFolder);
+        var name = Path.GetFileName(baseName);
+        var index = _directories.GetOrAdd(directory, static path =>
         {
-            foreach (var file in Directory.EnumerateFiles(directory))
+            var files = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            try
             {
-                var fileName = Path.GetFileName(file);
-                var fileNameNoExt = Path.GetFileNameWithoutExtension(file);
-
-                if (string.Equals(fileNameNoExt, cleanBaseName, StringComparison.OrdinalIgnoreCase))
-                {
-                    var fileExt = Path.GetExtension(file).ToLowerInvariant();
-                    if (ImageExtensions.Contains(fileExt))
+                if (Directory.Exists(path))
+                    foreach (var file in Directory.EnumerateFiles(path))
                     {
-                        return file;
+                        var key = Path.GetFileNameWithoutExtension(file);
+                        if (!files.TryGetValue(key, out var list)) files[key] = list = [];
+                        list.Add(file);
                     }
-                }
             }
-        }
-        catch
-        {
-            // Erreurs d'accès
-        }
-
-        return null;
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Dossier inaccessible : aucune ressource. */ }
+            return files;
+        });
+        string? Match(string key) => index.TryGetValue(key, out var list)
+            ? list.FirstOrDefault(f => extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) : null;
+        return Match(name) ?? Match(Path.GetFileNameWithoutExtension(name));
     }
 }

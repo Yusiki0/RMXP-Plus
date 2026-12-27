@@ -1,1352 +1,936 @@
-using System.Globalization;
-using System.IO;
 using System.Diagnostics;
+using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using RPGMakerXP.Modern.Core.Models;
+using RPGMakerXP.Modern.Core.Rgss;
 using RPGMakerXP.Modern.Core.Services;
+using RPGMakerXP.Modern.Rendering;
 using RPGMakerXP.Modern.Services;
-using Color = System.Windows.Media.Color;
-using Point = System.Windows.Point;
-using MouseEventArgs = System.Windows.Input.MouseEventArgs;
-using System.Windows.Controls;
 
 namespace RPGMakerXP.Modern.Controls;
 
+public enum MapTool { Pencil, Rectangle, Ellipse, Fill, Select }
+
+/// <summary>
+/// Vue de carte. Le défilement et le zoom sont animés image par image (CompositionTarget.Rendering, actif seulement
+/// pendant un mouvement) ; les tuiles proviennent de <see cref="ChunkRenderer"/>, ce qui borne le travail par image à
+/// quelques dizaines de bitmaps, indépendamment de la taille de la carte.
+/// </summary>
 public sealed class MapCanvas : FrameworkElement
 {
+    public const int EventsLayer = 3;
     private const int TileSize = 32;
-    // Chunking keeps the visual tree spatially bounded: WPF can cull off-screen chunks while panning.
-    // Larger chunks reduce WPF visual count and per-frame composition overhead.
-    // The chunk cache keeps recently visited chunks alive while detaching off-screen visuals.
-    private const int ChunkTileSize = 32;
-    private const int MaxCachedChunksPerLayer = 128;
-    private const double SimplifiedEventsZoomThreshold = 0.15;
-    private const double ChunkBuildBudgetMilliseconds = 4;
+    public const double MinZoom = 0.05, MaxZoom = 8.0;
 
     private readonly VisualCollection _visuals;
-    private readonly ContainerVisual _mapContainer;
-
-    // Couche unique unifiée pour le rendu des tuiles (les 3 couches RPG Maker XP regroupées)
-    private readonly ContainerVisual _tilesVisual = new();
-    private readonly Dictionary<(int X, int Y), DrawingVisual?> _tileChunks = new();
-    private readonly HashSet<(int X, int Y)> _attachedChunkKeys = [];
-    private (int StartX, int EndX, int StartY, int EndY)? _lastVisibleChunkRange;
-    private bool _lastVisibleTileState;
-    private readonly Queue<ChunkBuildRequest> _pendingChunkBuilds = new();
-    private readonly HashSet<(int Version, int X, int Y)> _queuedChunkBuilds = [];
-    private readonly DrawingVisual _eventsVisual = new();
+    private readonly DrawingVisual _tilesVisual = new();
     private readonly DrawingVisual _gridVisual = new();
-    private StreamGeometry? _cachedGridGeometry;
-    private StreamGeometry? _cachedMapBorderGeometry;
-    private int _cachedGridWidth = -1;
-    private int _cachedGridHeight = -1;
-    private bool _gridVisualHasContent;
-    private readonly DrawingVisual _selectionVisual = new();
-    private readonly DrawingVisual _hoverVisual = new();
-    private readonly TranslateTransform _hoverTransform = new();
+    private readonly DrawingVisual _eventsVisual = new();
+    private readonly DrawingVisual _overlayVisual = new();
+    private readonly MatrixTransform _eventsTransform = new();
+    private readonly ChunkRenderer _chunks;
 
-    private readonly MatrixTransform _matrixTransform = new();
-    private bool _simplifiedEventsActive;
-    // Shared frozen image caches avoid decoding the same RTP/project assets whenever
-    // the user switches maps. They are bounded to avoid retaining an entire large project.
-    private const int MaxSharedBitmapCacheEntries = 256;
-    private const int MaxSharedAutotileCacheEntries = 32;
-    private static readonly Dictionary<string, BitmapSource> BitmapCache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, BitmapSource[]> AutotilePatternCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<int, BitmapSource> _tilesetTileCache = [];
-    private readonly Dictionary<string, BitmapSource> _eventGraphicCache = new(StringComparer.OrdinalIgnoreCase);
-    private IReadOnlyDictionary<int, EventEdit> _eventEdits = new Dictionary<int, EventEdit>();
+    // Vue : coordonnées carte (pixels) du coin haut-gauche + zoom, et leurs cibles d'animation.
+    private double _x, _y, _zoom = 1, _targetX, _targetY, _targetZoom = 1;
+    private Point _zoomAnchor;
+    private Vector _velocity;
+    private bool _hooked, _viewDirty, _overlayDirty, _eventsDirty = true, _chunksReady;
+    private long _lastFrame;
+    private Rect _eventsRegion = Rect.Empty;
+    private double _dpi = 1;
 
-    // Données de carte actuelles
-    private MapData? _mapData;
-    private bool _mapHasTiles;
-    private TilesetData? _tilesetData;
-    private AssetResolver? _assetResolver;
-
-    // Bitmaps mises en cache pour le tileset et autotiles
-    private BitmapSource? _tilesetBitmap;
-    private readonly Dictionary<int, BitmapSource[]> _autotileCache = []; // Slot (0..6) => 48 patterns
-    private readonly List<string> _missingAssets = [];
-
-    // Interaction Pan & Zoom
-    private bool _isPanning;
-    private Point _lastMousePos;
-    private Vector _pendingPanOffset;
-    private bool _panUpdateQueued;
-    private DispatcherOperation? _panOperation;
-    private double _pendingZoomFactor = 1.0;
-    private Point _pendingZoomCenter;
-    private bool _zoomUpdateQueued;
-    private DispatcherOperation? _zoomOperation;
-    private readonly DispatcherTimer _zoomSettleTimer;
-    private readonly DispatcherTimer _chunkBuildTimer;
-    private double _currentZoom = 1.0;
-    private int _mapVersion;
+    private MapData? _map;
+    private TilesetData? _tileset;
+    private AssetResolver? _resolver;
+    private BitmapSource? _tilesetImage;
+    private int _loadVersion;
     private bool _initialRenderPending;
+    private readonly List<string> _missingAssets = [];
+    private Point? _startPosition;
+
+    private bool _showTiles = true, _showEvents = true, _showGrid = true, _currentAndBelow, _dimOthers;
+    private int _activeLayer = EventsLayer;
+
+    // Interaction
+    private bool _panning, _painting, _picking, _spaceDown;
+    private Point _lastMouse;
+    private readonly Queue<(long Time, Point Position)> _panSamples = new();
+    private (int X, int Y)? _hover, _selected, _dragStart, _lastPainted;
+    private Int32Rect? _region;
+    private HashSet<(int X, int Y)>? _strokeChanges;
     private MapEvent? _draggedEvent;
-    private Point? _draggedEventPosition;
-    private Point? _draggedEventStartPosition;
-    private bool _eventDragMoved;
+    private (int X, int Y)? _draggedTo;
+    private readonly Dictionary<(string, int, int, int), BitmapSource?> _sprites = [];
 
-    // Tuile survolée / sélectionnée
-    private Point? _hoveredTile;
-    private Point? _selectedTile;
-    private DispatcherOperation? _hoverUpdateOperation;
-    private (int X, int Y, short L1, short L2, short L3)? _pendingHoverInfo;
+    private static readonly Pen HoverPen = FrozenPen(Color.FromArgb(230, 250, 204, 21), 2);
+    private static readonly Pen HoverShadow = FrozenPen(Color.FromArgb(150, 0, 0, 0), 4);
+    private static readonly Pen SelectionPen = FrozenPen(Color.FromArgb(240, 239, 68, 68), 2);
+    private static readonly Brush SelectionFill = FrozenBrush(Color.FromArgb(40, 239, 68, 68));
+    private static readonly Brush ShapeFill = FrozenBrush(Color.FromArgb(70, 78, 161, 255));
+    private static readonly Pen ShapePen = FrozenPen(Color.FromRgb(78, 161, 255), 2);
+    private static readonly Pen BorderPen = FrozenPen(Color.FromRgb(59, 130, 246), 2);
+    private static readonly Brush EventFill = FrozenBrush(Color.FromArgb(70, 0, 0, 0));
+    private static readonly Pen EventPen = FrozenPen(Colors.White, 1.5);
+    private static readonly Brush LabelFill = FrozenBrush(Color.FromArgb(220, 12, 19, 30));
+    private static readonly Brush StartFill = FrozenBrush(Color.FromArgb(200, 22, 131, 75));
+    private static readonly Typeface LabelTypeface = new(new FontFamily("pack://application:,,,/Assets/Fonts/#Outfit"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
 
-    // Visibilité
-    private bool _showTiles = true;
-    private bool _showEvents = true;
-    private bool _showGrid = true;
-
-    private static readonly Pen HoverPen = CreateFrozenPen(Color.FromArgb(180, 250, 204, 21), 1.5);
-    private static readonly Pen SelectionPen = CreateFrozenPen(Color.FromArgb(240, 239, 68, 68), 2);
-    // Keep the grid neutral so it stays consistent across light and dark themes.
-    private static readonly Pen GridPen = CreateFrozenPen(Color.FromArgb(72, 128, 128, 128), 0.6);
-    private static readonly Pen MapBorderPen = CreateFrozenPen(Color.FromRgb(59, 130, 246), 2);
-    private static readonly Brush SelectionBrush = CreateFrozenBrush(Color.FromArgb(40, 239, 68, 68));
-    private static readonly Brush EventBrush = CreateFrozenBrush(Color.FromArgb(70, 0, 0, 0));
-    private static readonly Pen EventBorderPen = CreateFrozenPen(Color.FromRgb(255, 255, 255), 1.5);
-    private static readonly Brush EventLabelBrush = CreateFrozenBrush(Color.FromArgb(220, 12, 19, 30));
-    private static readonly FontFamily OutfitFontFamily = new("pack://application:,,,/Assets/Fonts/#Outfit");
-    private static readonly Typeface EventLabelTypeface = new(OutfitFontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
-
-    // Événements pour notifier le ViewModel / MainWindow
     public event Action<double>? ZoomChanged;
+    public event Action? ViewChanged;
     public event Action? InitialRenderCompleted;
     public event Action<int, int, short, short, short>? TileHovered;
     public event Action<int, int, short, short, short>? TileClicked;
     public event Action<MapEvent>? EventSelected;
     public event Action<int, int>? NewEventRequested;
-    public event Action<MapEvent>? DeleteEventRequested;
     public event Action<MapEvent, int, int>? EventPositionChanged;
     public event Action<IReadOnlyList<string>>? MissingAssetsChanged;
-
-    public double CurrentZoom => _currentZoom;
-    public MapData? CurrentMap => _mapData;
-    public IReadOnlyList<string> MissingAssets => _missingAssets;
-
-    public void SetEventEdits(IReadOnlyDictionary<int, EventEdit> eventEdits)
-    {
-        if (ReferenceEquals(_eventEdits, eventEdits)) return;
-        _eventEdits = eventEdits;
-        RedrawEvents();
-    }
-
-    public void UpdateMapData(MapData map)
-    {
-        _mapData = map;
-        RedrawEvents();
-        RedrawSelection();
-    }
-
-    public bool ShowTiles
-    {
-        get => _showTiles;
-        set { if (_showTiles == value) return; _showTiles = value; RefreshVisibleChunks(); }
-    }
-
-    // Propriétés de rétro-compatibilité
-    public bool ShowLayer1
-    {
-        get => _showTiles;
-        set => ShowTiles = value;
-    }
-
-    public bool ShowLayer2
-    {
-        get => _showTiles;
-        set => ShowTiles = value;
-    }
-
-    public bool ShowLayer3
-    {
-        get => _showTiles;
-        set => ShowTiles = value;
-    }
-
-    public bool ShowEvents
-    {
-        get => _showEvents;
-        set { if (_showEvents == value) return; _showEvents = value; RedrawEvents(); }
-    }
-
-    public bool ShowGrid
-    {
-        get => _showGrid;
-        set { if (_showGrid == value) return; _showGrid = value; RedrawGrid(); }
-    }
+    /// <summary>Menu contextuel du mode Événements : (x, y, événement éventuel).</summary>
+    public event Action<int, int, MapEvent?>? EventMenuRequested;
+    /// <summary>Un trait de dessin est terminé ; la table de la carte contient déjà le résultat.</summary>
+    public event Action? TilesEdited;
+    public event Action<TilePattern>? BrushPicked;
+    /// <summary>Double-clic sur une case en simple consultation.</summary>
+    public event Action? MouseDoubleClickOnTile;
 
     public MapCanvas()
     {
         ClipToBounds = true;
         Focusable = true;
-
-        _mapContainer = new ContainerVisual
-        {
-            Transform = _matrixTransform
-        };
-        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
-        RenderOptions.SetBitmapScalingMode(_mapContainer, BitmapScalingMode.NearestNeighbor);
-        SnapsToDevicePixels = true;
-
-        _hoverVisual.Transform = _hoverTransform;
-        _mapContainer.Children.Add(_tilesVisual);
-        _mapContainer.Children.Add(_eventsVisual);
-        _mapContainer.Children.Add(_gridVisual);
-        _mapContainer.Children.Add(_selectionVisual);
-        _mapContainer.Children.Add(_hoverVisual);
-        InitHoverVisual();
-
-        _visuals = new VisualCollection(this) { _mapContainer };
-        _zoomSettleTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromMilliseconds(120)
-        };
-        _zoomSettleTimer.Tick += (_, _) =>
-        {
-            _zoomSettleTimer.Stop();
-            UpdateZoomQuality();
-            RefreshVisibleChunks();
-            RedrawGrid();
-        };
-        _chunkBuildTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromMilliseconds(1)
-        };
-        _chunkBuildTimer.Tick += (_, _) => BuildPendingChunks();
-
-        MouseDown += OnMouseDown;
-        MouseMove += OnMouseMove;
-        MouseUp += OnMouseUp;
-        MouseWheel += OnMouseWheel;
+        FocusVisualStyle = null;
+        UseLayoutRounding = true;
+        _eventsVisual.Transform = _eventsTransform;
+        RenderOptions.SetBitmapScalingMode(_eventsVisual, BitmapScalingMode.NearestNeighbor);
+        RenderOptions.SetEdgeMode(_gridVisual, EdgeMode.Aliased);
+        RenderOptions.SetEdgeMode(_tilesVisual, EdgeMode.Aliased);
+        _visuals = new VisualCollection(this) { _tilesVisual, _gridVisual, _eventsVisual, _overlayVisual };
+        _chunks = new ChunkRenderer(() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () => { _chunksReady = true; Wake(); }));
         SizeChanged += (_, _) =>
         {
-            if (_mapData == null) return;
-            _zoomSettleTimer.Stop();
-            if (_currentZoom == 1.0) FitToWindow();
-            else
-            {
-                UpdateZoomQuality();
-                RefreshVisibleChunks();
-                RedrawGrid();
-            }
-            CompleteInitialRenderIfReady();
+            _dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            if (_map == null) return;
+            if (_initialRenderPending && _fitPending) FitToWindow();
+            _targetX = ClampX(_targetX, _targetZoom); _targetY = ClampY(_targetY, _targetZoom);
+            _viewDirty = true;
+            Wake();
         };
+        IsVisibleChanged += (_, _) => { _viewDirty = true; Wake(); };
+        Unloaded += (_, _) => Unhook();
     }
+
+    private bool _fitPending;
 
     protected override int VisualChildrenCount => _visuals.Count;
     protected override Visual GetVisualChild(int index) => _visuals[index];
+    protected override HitTestResult HitTestCore(PointHitTestParameters p) => new PointHitTestResult(this, p.HitPoint);
+
+    // ---- État public ----
+    public MapData? CurrentMap => _map;
+    public IReadOnlyList<string> MissingAssets => _missingAssets;
+    public double CurrentZoom => _targetZoom;
+    public double ViewX => _x;
+    public double ViewY => _y;
+    public double ViewportMapWidth => ActualWidth / _zoom;
+    public double ViewportMapHeight => ActualHeight / _zoom;
+    public int MapPixelWidth => (_map?.Width ?? 0) * TileSize;
+    public int MapPixelHeight => (_map?.Height ?? 0) * TileSize;
+    public (int X, int Y)? SelectedTile => _selected;
+    public bool WheelZooms { get; set; }
+    /// <summary>Simple consultation : ni déplacement d'événement ni dessin.</summary>
+    public bool IsReadOnly { get; set; }
+    public MapTool Tool { get; set; } = MapTool.Pencil;
+    public TilePattern Brush { get; set; } = TilePattern.Empty;
+    public bool HasRegion => _region != null;
+
+    public int ActiveLayer
+    {
+        get => _activeLayer;
+        set
+        {
+            if (_activeLayer == value) return;
+            _activeLayer = value;
+            _region = null;
+            _hover = null;
+            Cursor = value == EventsLayer ? Cursors.Arrow : Cursors.Pen;
+            RefreshLayerView();
+            _overlayDirty = _eventsDirty = true;
+            Wake();
+        }
+    }
+    public bool ShowCurrentAndBelow { get => _currentAndBelow; set { if (_currentAndBelow != value) { _currentAndBelow = value; RefreshLayerView(); } } }
+    public bool DimOtherLayers { get => _dimOthers; set { if (_dimOthers != value) { _dimOthers = value; RefreshLayerView(); } } }
+    public bool ShowTiles { get => _showTiles; set { _showTiles = value; _viewDirty = true; Wake(); } }
+    public bool ShowEvents { get => _showEvents; set { _showEvents = value; _eventsDirty = true; Wake(); } }
+    public bool ShowGrid { get => _showGrid; set { _showGrid = value; _viewDirty = true; Wake(); } }
+    /// <summary>Position de départ du héros sur cette carte, si elle s'y trouve.</summary>
+    public Point? StartPosition { get => _startPosition; set { _startPosition = value; _eventsDirty = true; Wake(); } }
+
+    private LayerView CurrentView => new(_activeLayer == EventsLayer ? -1 : _activeLayer, _currentAndBelow, _dimOthers);
+    private TileAtlas? _atlas;
+    private void RefreshLayerView()
+    {
+        if (_map == null || _atlas == null) return;
+        _chunks.SetScene(_map.TileData, _atlas, CurrentView, keepImages: true);
+        _viewDirty = true;
+        Wake();
+    }
+
+    // ---- Chargement ----
+    public async void LoadMap(MapData map, TilesetData? tileset, AssetResolver resolver, bool keepView = false)
+    {
+        var version = ++_loadVersion;
+        CancelInteraction();
+        _map = map;
+        _tileset = tileset;
+        _resolver = resolver;
+        _atlas = null;
+        _chunks.SetScene(null, null, default);
+        _sprites.Clear();
+        _tilesetImage = null;
+        _region = null;
+        if (!keepView) { _selected = null; _fitPending = true; FitToWindow(); }
+        _initialRenderPending = true;
+        _viewDirty = _overlayDirty = _eventsDirty = true;
+        Wake();
+
+        var (atlas, image) = await Task.Run(() => (TileAtlas.For(tileset, resolver),
+            ImageStore.TryLoad(tileset == null ? null : resolver.ResolveTilesetImage(tileset.TilesetName))));
+        if (version != _loadVersion) return;
+        _atlas = atlas;
+        _tilesetImage = image;
+        _missingAssets.Clear();
+        _missingAssets.AddRange(atlas.Problems);
+        _chunks.SetScene(map.TileData, atlas, CurrentView);
+        _viewDirty = _eventsDirty = true;
+        MissingAssetsChanged?.Invoke(_missingAssets);
+        Wake();
+    }
+
+    /// <summary>Remplace les données de la carte affichée (événement modifié, annulation…) sans toucher à la vue.</summary>
+    public void UpdateMapData(MapData map)
+    {
+        var tilesChanged = _map == null || _map.Width != map.Width || _map.Height != map.Height || !_map.TileData.RawData.AsSpan().SequenceEqual(map.TileData.RawData);
+        _map = map;
+        if (_atlas != null) _chunks.SetScene(map.TileData, _atlas, CurrentView, keepImages: true, sameTiles: !tilesChanged);
+        _targetX = ClampX(_targetX, _targetZoom); _targetY = ClampY(_targetY, _targetZoom);
+        _viewDirty = _overlayDirty = _eventsDirty = true;
+        Wake();
+    }
 
     public void UnloadMap()
     {
-        ++_mapVersion;
-        _initialRenderPending = false;
-        _chunkBuildTimer.Stop();
-        _pendingChunkBuilds.Clear();
-        _queuedChunkBuilds.Clear();
-        _mapData = null;
-        _mapHasTiles = false;
-        _tilesetData = null;
-        _assetResolver = null;
-        _tilesetBitmap = null;
-        _eventEdits = new Dictionary<int, EventEdit>();
+        ++_loadVersion;
+        CancelInteraction();
+        _map = null; _atlas = null; _tileset = null; _resolver = null; _tilesetImage = null;
+        _chunks.SetScene(null, null, default);
         _missingAssets.Clear();
-        _tilesetTileCache.Clear();
-        _eventGraphicCache.Clear();
-        _autotileCache.Clear();
-        _tilesVisual.Children.Clear();
-        _tileChunks.Clear();
-        _attachedChunkKeys.Clear();
-        _lastVisibleChunkRange = null;
-        _lastVisibleTileState = false;
-
-        using (_eventsVisual.RenderOpen()) { }
-        using (_gridVisual.RenderOpen()) { }
-        using (_selectionVisual.RenderOpen()) { }
-
-        _matrixTransform.Matrix = Matrix.Identity;
-        _currentZoom = 1.0;
-        _hoveredTile = null;
-        _selectedTile = null;
-        UpdateHoverTilePosition(null, null);
-        _draggedEvent = null;
-        _draggedEventPosition = null;
-        _draggedEventStartPosition = null;
-        _eventDragMoved = false;
-        _simplifiedEventsActive = false;
-        _hoverUpdateOperation?.Abort();
-        _hoverUpdateOperation = null;
-        _pendingHoverInfo = null;
-        _isPanning = false;
-        _pendingPanOffset = default;
-        _pendingZoomFactor = 1.0;
-        _zoomSettleTimer.Stop();
-        _panOperation?.Abort();
-        _panOperation = null;
-        _panUpdateQueued = false;
-        _zoomOperation?.Abort();
-        _zoomOperation = null;
-        _zoomUpdateQueued = false;
-        _gridVisual.Opacity = 1;
-        Cursor = Cursors.Arrow;
-        if (IsMouseCaptured) ReleaseMouseCapture();
-
-        MissingAssetsChanged?.Invoke(_missingAssets);
-        ZoomChanged?.Invoke(_currentZoom);
-    }
-
-    public void LoadMap(
-        MapData map,
-        TilesetData? tileset,
-        AssetResolver resolver,
-        IReadOnlyDictionary<int, EventEdit> eventEdits)
-    {
-        ++_mapVersion;
-        _initialRenderPending = true;
-        _chunkBuildTimer.Stop();
-        _pendingChunkBuilds.Clear();
-        _queuedChunkBuilds.Clear();
-        _mapData = map;
-        _mapHasTiles = HasTiles(map);
-        _tilesetData = tileset;
-        _assetResolver = resolver;
-        _eventEdits = eventEdits;
-        _missingAssets.Clear();
-
-        LoadGraphics();
-
-        RedrawTiles();
-        RedrawEvents();
-        RedrawGrid();
-        RedrawSelection();
-
-        MissingAssetsChanged?.Invoke(_missingAssets);
-        FitToWindow();
-        CompleteInitialRenderIfReady();
-    }
-
-    private static bool HasTiles(MapData map)
-    {
-        foreach (var tileId in map.TileData.RawData)
-        {
-            if (tileId != 0) return true;
-        }
-
-        return false;
-    }
-
-    private void LoadGraphics()
-    {
-        _tilesetBitmap = null;
-        _autotileCache.Clear();
-        _tilesetTileCache.Clear();
-        _eventGraphicCache.Clear();
-
-        if (_tilesetData == null || _assetResolver == null) return;
-
-        // 1. Charger le tileset principal
-        if (!string.IsNullOrWhiteSpace(_tilesetData.TilesetName))
-        {
-            var tilesetPath = _assetResolver.ResolveTilesetImage(_tilesetData.TilesetName);
-            if (tilesetPath != null && File.Exists(tilesetPath))
-            {
-                try
-                {
-                    _tilesetBitmap = LoadCachedBitmap(tilesetPath);
-                }
-                catch
-                {
-                    _missingAssets.Add($"Échec de lecture de l'image de tileset : {_tilesetData.TilesetName}");
-                }
-            }
-            else
-            {
-                _missingAssets.Add($"Tileset introuvable : {_tilesetData.TilesetName}");
-            }
-        }
-
-        // 2. Charger les autotiles (7 slots)
-        for (var slot = 0; slot < 7; slot++)
-        {
-            var autotileName = (slot < _tilesetData.AutotileNames.Length) ? _tilesetData.AutotileNames[slot] : null;
-            if (string.IsNullOrWhiteSpace(autotileName)) continue;
-
-            var path = _assetResolver.ResolveAutotileImage(autotileName);
-            if (path != null && File.Exists(path))
-            {
-                try
-                {
-                    var cacheKey = GetAssetCacheKey(path);
-                    if (AutotilePatternCache.TryGetValue(cacheKey, out var cachedPatterns))
-                    {
-                        _autotileCache[slot] = cachedPatterns;
-                        continue;
-                    }
-
-                    var patterns = AutotileRenderer.Generate48Patterns(LoadCachedBitmap(path));
-                    _autotileCache[slot] = patterns;
-                    if (AutotilePatternCache.Count >= MaxSharedAutotileCacheEntries)
-                        AutotilePatternCache.Remove(AutotilePatternCache.Keys.First());
-                    AutotilePatternCache[cacheKey] = patterns;
-                }
-                catch
-                {
-                    _missingAssets.Add($"Échec de découpage de l'autotile : {autotileName}");
-                }
-            }
-            else
-            {
-                _missingAssets.Add($"Autotile introuvable : {autotileName}");
-            }
-        }
-    }
-
-    private static BitmapSource LoadCachedBitmap(string path)
-    {
-        var cacheKey = GetAssetCacheKey(path);
-        if (BitmapCache.TryGetValue(cacheKey, out var cachedBitmap))
-        {
-            return cachedBitmap;
-        }
-
-        var bitmap = new BitmapImage();
-        bitmap.BeginInit();
-        bitmap.UriSource = new Uri(path, UriKind.Absolute);
-        bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.EndInit();
-        bitmap.Freeze();
-        if (BitmapCache.Count >= MaxSharedBitmapCacheEntries)
-            BitmapCache.Remove(BitmapCache.Keys.First());
-        BitmapCache[cacheKey] = bitmap;
-        return bitmap;
-    }
-
-    private static string GetAssetCacheKey(string path) =>
-        $"{Path.GetFullPath(path)}|{File.GetLastWriteTimeUtc(path).Ticks.ToString(CultureInfo.InvariantCulture)}";
-
-    private BitmapSource GetTilesetTile(int tileIndex)
-    {
-        if (_tilesetTileCache.TryGetValue(tileIndex, out var cachedTile))
-        {
-            return cachedTile;
-        }
-
-        var col = tileIndex % 8;
-        var row = tileIndex / 8;
-        var cropped = new CroppedBitmap(
-            _tilesetBitmap!,
-            new Int32Rect(col * TileSize, row * TileSize, TileSize, TileSize));
-        cropped.Freeze();
-        _tilesetTileCache[tileIndex] = cropped;
-        return cropped;
-    }
-
-    public void RedrawTiles()
-    {
-        _tilesVisual.Children.Clear();
-        _tileChunks.Clear();
-        _attachedChunkKeys.Clear();
-        _lastVisibleChunkRange = null;
-
-        if (!_showTiles || _mapData == null) return;
-
-        RefreshVisibleChunks();
-    }
-
-    private void RefreshVisibleChunks()
-    {
-        if (_mapData == null) return;
-
-        var isVisible = _showTiles;
-        if (!_mapHasTiles)
-        {
-            _tilesVisual.Children.Clear();
-            _attachedChunkKeys.Clear();
-            _lastVisibleTileState = isVisible;
-            _lastVisibleChunkRange = null;
-            return;
-        }
-
-        var visibleRange = isVisible ? GetVisibleChunkRange() : null;
-        if (_lastVisibleTileState == isVisible &&
-            _lastVisibleChunkRange == visibleRange)
-        {
-            return;
-        }
-
-        _lastVisibleTileState = isVisible;
-        _lastVisibleChunkRange = visibleRange;
-
-        if (!isVisible)
-        {
-            _tilesVisual.Children.Clear();
-            _attachedChunkKeys.Clear();
-            return;
-        }
-
-        if (visibleRange is not { } range)
-        {
-            _tilesVisual.Children.Clear();
-            _attachedChunkKeys.Clear();
-            return;
-        }
-
-        bool IsInRange((int X, int Y) key) =>
-            key.X >= range.StartX && key.X <= range.EndX &&
-            key.Y >= range.StartY && key.Y <= range.EndY;
-
-        // Détacher les visuels hors écran, tout en conservant le cache mémoire
-        foreach (var key in _attachedChunkKeys.ToArray())
-        {
-            if (IsInRange(key)) continue;
-            if (_tileChunks.TryGetValue(key, out var oldVisual) && oldVisual != null)
-                _tilesVisual.Children.Remove(oldVisual);
-            _attachedChunkKeys.Remove(key);
-        }
-
-        // Construire uniquement les chunks manquants
-        for (var chunkY = range.StartY; chunkY <= range.EndY; chunkY++)
-        {
-            for (var chunkX = range.StartX; chunkX <= range.EndX; chunkX++)
-            {
-                var key = (chunkX, chunkY);
-                if (!_tileChunks.TryGetValue(key, out var visual))
-                {
-                    QueueChunkBuild(key);
-                    continue;
-                }
-
-                if (visual != null && _attachedChunkKeys.Add(key))
-                    _tilesVisual.Children.Add(visual);
-            }
-        }
-
-        if (_pendingChunkBuilds.Count > 0)
-            _chunkBuildTimer.Start();
-
-        // Limiter la taille du cache mémoire
-        if (_tileChunks.Count > MaxCachedChunksPerLayer)
-        {
-            foreach (var key in _tileChunks.Keys.Where(key => !IsInRange(key)).ToArray())
-            {
-                if (_tileChunks.Count <= MaxCachedChunksPerLayer) break;
-                if (_attachedChunkKeys.Remove(key) && _tileChunks.TryGetValue(key, out var visual) && visual != null)
-                    _tilesVisual.Children.Remove(visual);
-                _tileChunks.Remove(key);
-            }
-        }
-    }
-
-    private void QueueChunkBuild((int X, int Y) key)
-    {
-        var requestKey = (_mapVersion, key.X, key.Y);
-        if (!_queuedChunkBuilds.Add(requestKey)) return;
-
-        _pendingChunkBuilds.Enqueue(new ChunkBuildRequest(_mapVersion, key.X, key.Y));
-    }
-
-    private void BuildPendingChunks()
-    {
-        var stopwatch = Stopwatch.StartNew();
-        while (_pendingChunkBuilds.TryDequeue(out var request))
-        {
-            _queuedChunkBuilds.Remove((request.Version, request.X, request.Y));
-            if (request.Version != _mapVersion || _mapData == null) continue;
-            if (!_showTiles) continue;
-
-            var range = GetVisibleChunkRange();
-            if (range is not { } visibleRange ||
-                request.X < visibleRange.StartX || request.X > visibleRange.EndX ||
-                request.Y < visibleRange.StartY || request.Y > visibleRange.EndY)
-            {
-                continue;
-            }
-
-            var key = (request.X, request.Y);
-            if (!_tileChunks.ContainsKey(key))
-            {
-                var visual = CreateChunkVisual(request.X, request.Y);
-                _tileChunks.Add(key, visual);
-                if (visual != null && _attachedChunkKeys.Add(key))
-                    _tilesVisual.Children.Add(visual);
-            }
-
-            if (stopwatch.Elapsed.TotalMilliseconds >= ChunkBuildBudgetMilliseconds)
-                break;
-        }
-
-        if (_pendingChunkBuilds.Count == 0)
-        {
-            _chunkBuildTimer.Stop();
-            CompleteInitialRenderIfReady();
-        }
-    }
-
-    private void CompleteInitialRenderIfReady()
-    {
-        if (!_initialRenderPending || _mapData == null || _pendingChunkBuilds.Count > 0)
-            return;
-        if (_mapHasTiles && GetVisibleChunkRange() == null)
-            return;
-
+        _sprites.Clear();
+        _selected = null; _hover = null; _region = null; _startPosition = null;
         _initialRenderPending = false;
-        InitialRenderCompleted?.Invoke();
+        foreach (var visual in new[] { _tilesVisual, _gridVisual, _eventsVisual, _overlayVisual }) using (visual.RenderOpen()) { }
+        MissingAssetsChanged?.Invoke(_missingAssets);
     }
 
-    private readonly record struct ChunkBuildRequest(int Version, int X, int Y);
-
-    private (int StartX, int EndX, int StartY, int EndY)? GetVisibleChunkRange()
+    // ---- Boucle d'animation ----
+    private void Wake()
     {
-        if (_mapData == null || ActualWidth <= 0 || ActualHeight <= 0) return null;
-
-        var matrix = _matrixTransform.Matrix;
-        if (!matrix.HasInverse) return null;
-        matrix.Invert();
-
-        var topLeft = matrix.Transform(new Point(0, 0));
-        var bottomRight = matrix.Transform(new Point(ActualWidth, ActualHeight));
-        var chunkPixelSize = TileSize * ChunkTileSize;
-        var chunkCountX = (_mapData.Width + ChunkTileSize - 1) / ChunkTileSize;
-        var chunkCountY = (_mapData.Height + ChunkTileSize - 1) / ChunkTileSize;
-        if (chunkCountX == 0 || chunkCountY == 0) return null;
-
-        var minX = Math.Min(topLeft.X, bottomRight.X);
-        var maxX = Math.Max(topLeft.X, bottomRight.X);
-        var minY = Math.Min(topLeft.Y, bottomRight.Y);
-        var maxY = Math.Max(topLeft.Y, bottomRight.Y);
-        if (maxX < 0 || maxY < 0 || minX >= _mapData.Width * TileSize || minY >= _mapData.Height * TileSize)
-            return null;
-
-        const int overscanChunks = 1;
-        var startX = Math.Clamp((int)Math.Floor(minX / chunkPixelSize) - overscanChunks, 0, chunkCountX - 1);
-        var endX = Math.Clamp((int)Math.Floor(maxX / chunkPixelSize) + overscanChunks, 0, chunkCountX - 1);
-        var startY = Math.Clamp((int)Math.Floor(minY / chunkPixelSize) - overscanChunks, 0, chunkCountY - 1);
-        var endY = Math.Clamp((int)Math.Floor(maxY / chunkPixelSize) + overscanChunks, 0, chunkCountY - 1);
-
-        return (startX, endX, startY, endY);
+        if (_hooked || !IsVisible) return;
+        _hooked = true;
+        _lastFrame = Stopwatch.GetTimestamp();
+        CompositionTarget.Rendering += OnFrame;
+    }
+    private void Unhook()
+    {
+        if (!_hooked) return;
+        _hooked = false;
+        CompositionTarget.Rendering -= OnFrame;
     }
 
-    private DrawingVisual? CreateChunkVisual(int chunkX, int chunkY)
+    private void OnFrame(object? sender, EventArgs e)
     {
-        if (_mapData == null) return null;
+        var now = Stopwatch.GetTimestamp();
+        var dt = Math.Min(0.05, (now - _lastFrame) / (double)Stopwatch.Frequency);
+        _lastFrame = now;
+        if (_map == null || ActualWidth <= 0) { Unhook(); return; }
 
-        var table = _mapData.TileData;
-        var width = _mapData.Width;
-        var height = _mapData.Height;
-        chunkX *= ChunkTileSize;
-        chunkY *= ChunkTileSize;
-
-        var chunkVisual = new DrawingVisual();
-        var hasContent = false;
-        using (var dc = chunkVisual.RenderOpen())
+        var moving = Animate(dt);
+        if (_chunksReady || _chunks.HasPendingWork)
         {
-            var endY = Math.Min(chunkY + ChunkTileSize, height);
-            var endX = Math.Min(chunkX + ChunkTileSize, width);
-            for (var y = chunkY; y < endY; y++)
-            {
-                for (var x = chunkX; x < endX; x++)
-                {
-                    var destRect = new Rect(x * TileSize, y * TileSize, TileSize, TileSize);
-
-                    // Rendu unifié des 3 couches de fond en un seul passage optimisé
-                    for (var z = 0; z < 3; z++)
-                    {
-                        var tileId = table[x, y, z];
-                        if (tileId <= 0) continue;
-
-                        if (AutotileHelper.IsAutotile(tileId))
-                        {
-                            var (slot, pattern) = AutotileHelper.GetAutotileSlotAndPattern(tileId);
-                            if (_autotileCache.TryGetValue(slot, out var patterns) &&
-                                pattern >= 0 && pattern < patterns.Length)
-                            {
-                                dc.DrawImage(patterns[pattern], destRect);
-                            }
-                            else
-                            {
-                                DrawDiagnosticTile(dc, destRect, $"AT{slot}", Color.FromArgb(60, 59, 130, 246));
-                            }
-
-                            hasContent = true;
-                        }
-                        else if (tileId >= 384)
-                        {
-                            if (_tilesetBitmap != null)
-                            {
-                                var tileIndex = tileId - 384;
-                                var srcX = (tileIndex % 8) * TileSize;
-                                var srcY = (tileIndex / 8) * TileSize;
-
-                                if (srcX + TileSize <= _tilesetBitmap.PixelWidth &&
-                                    srcY + TileSize <= _tilesetBitmap.PixelHeight)
-                                {
-                                    dc.DrawImage(GetTilesetTile(tileIndex), destRect);
-                                }
-                                else
-                                {
-                                    DrawDiagnosticTile(dc, destRect, $"{tileId}", Color.FromArgb(60, 234, 88, 12));
-                                }
-                            }
-                            else
-                            {
-                                DrawDiagnosticTile(dc, destRect, $"{tileId}", Color.FromArgb(40, 107, 114, 128));
-                            }
-
-                            hasContent = true;
-                        }
-                    }
-                }
-            }
+            _chunksReady = false;
+            if (_chunks.Collect()) _viewDirty = true;
         }
-
-        return hasContent ? chunkVisual : null;
+        if (_viewDirty) { DrawView(); _viewDirty = false; _overlayDirty = true; }
+        if (_eventsDirty || !_eventsRegion.Contains(VisibleMapRect())) DrawEvents();
+        if (_overlayDirty) { DrawOverlay(); _overlayDirty = false; }
+        if (!moving && !_panning && !_chunks.HasPendingWork && !_chunksReady) Unhook();
     }
 
-    private static void DrawDiagnosticTile(DrawingContext dc, Rect rect, string label, Color color)
+    private bool Animate(double dt)
     {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        var pen = new Pen(new SolidColorBrush(Color.FromArgb(120, color.R, color.G, color.B)), 1);
-        pen.Freeze();
-
-        dc.DrawRectangle(brush, pen, rect);
-
-        var ft = new FormattedText(
-            label,
-            CultureInfo.InvariantCulture,
-            System.Windows.FlowDirection.LeftToRight,
-            new Typeface(OutfitFontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
-            9,
-            Brushes.White,
-            1.0);
-        dc.DrawText(ft, new Point(rect.X + 2, rect.Y + 2));
-    }
-
-    private static Brush CreateFrozenBrush(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
-
-    private static Pen CreateFrozenPen(Color color, double thickness)
-    {
-        var pen = new Pen(CreateFrozenBrush(color), thickness);
-        pen.Freeze();
-        return pen;
-    }
-
-    private void RedrawEvents()
-    {
-        using var dc = _eventsVisual.RenderOpen();
-        if (!_showEvents || _mapData == null) return;
-
-        foreach (var ev in _mapData.Events.Values)
+        var moved = false;
+        if (!_panning && _velocity.LengthSquared > 4)
         {
-            _eventEdits.TryGetValue(ev.Id, out var edit);
-            var eventPosition = ReferenceEquals(ev, _draggedEvent) && _draggedEventPosition.HasValue
-                ? _draggedEventPosition.Value
-                : edit != null
-                    ? new Point(edit.X, edit.Y)
-                    : new Point(ev.X, ev.Y);
-            if (_simplifiedEventsActive)
-            {
-                var markerCenter = new Point(
-                    eventPosition.X * TileSize + TileSize / 2,
-                    eventPosition.Y * TileSize + TileSize / 2);
-                dc.DrawEllipse(EventBrush, EventBorderPen, markerCenter, 5, 5);
-                continue;
-            }
-
-            var tileRect = new Rect(eventPosition.X * TileSize, eventPosition.Y * TileSize, TileSize, TileSize);
-            var markerRect = new Rect(tileRect.X + 2, tileRect.Y + 2, TileSize - 4, TileSize - 4);
-            dc.DrawRoundedRectangle(EventBrush, EventBorderPen, markerRect, 4, 4);
-
-            var firstPage = ev.Pages.Count > 0 ? ev.Pages[0] : null;
-            if (firstPage != null && edit?.PageEdits.TryGetValue(firstPage.Index, out var pageEdit) == true)
-            {
-                firstPage = ToEditedPage(firstPage, pageEdit);
-            }
-
-            var hasGraphic = firstPage != null && TryDrawEventGraphic(dc, firstPage, markerRect);
-            if (hasGraphic)
-            {
-                dc.DrawRoundedRectangle(null, EventBorderPen, markerRect, 4, 4);
-            }
-
-            var label = $"{ev.Id}";
-            var ft = new FormattedText(
-                label,
-                CultureInfo.InvariantCulture,
-                System.Windows.FlowDirection.LeftToRight,
-                EventLabelTypeface,
-                8,
-                Brushes.White,
-                1.0);
-
-            const double labelPaddingX = 2;
-            const double labelPaddingY = 1;
-            var labelRect = new Rect(
-                markerRect.Right - ft.Width - labelPaddingX * 2 - 1,
-                markerRect.Bottom - ft.Height - labelPaddingY * 2 - 1,
-                ft.Width + labelPaddingX * 2,
-                ft.Height + labelPaddingY * 2);
-            dc.DrawRoundedRectangle(EventLabelBrush, null, labelRect, 2, 2);
-            var textPos = new Point(labelRect.X + labelPaddingX, labelRect.Y + labelPaddingY);
-            dc.DrawText(ft, textPos);
-        }
-    }
-
-    private static MapEventPage ToEditedPage(MapEventPage page, EventPageEdit edit) => new()
-    {
-        Index = page.Index,
-        TileId = edit.TileId,
-        CharacterName = edit.CharacterName,
-        CharacterHue = edit.CharacterHue,
-        Direction = edit.Direction,
-        Pattern = edit.Pattern,
-        Opacity = edit.Opacity,
-        BlendType = edit.BlendType
-    };
-
-    private bool TryDrawEventGraphic(DrawingContext dc, MapEventPage page, Rect destination)
-    {
-        if (page.TileId >= 384 && _tilesetBitmap != null)
-        {
-            var tileIndex = page.TileId - 384;
-            var srcX = tileIndex % 8 * TileSize;
-            var srcY = tileIndex / 8 * TileSize;
-            if (srcX + TileSize <= _tilesetBitmap.PixelWidth &&
-                srcY + TileSize <= _tilesetBitmap.PixelHeight)
-            {
-                dc.DrawImage(GetTilesetTile(tileIndex), destination);
-                return true;
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(page.CharacterName) || _assetResolver == null)
-        {
-            return false;
-        }
-
-        var path = _assetResolver.ResolveAsset("Graphics", "Characters", page.CharacterName);
-        if (path == null || !File.Exists(path))
-        {
-            return false;
-        }
-
-        try
-        {
-            var pattern = Math.Clamp(page.Pattern, 0, 3);
-            var directionRow = page.Direction switch
-            {
-                2 => 0,
-                4 => 1,
-                6 => 2,
-                8 => 3,
-                _ => 0
-            };
-            var cacheKey = $"{GetAssetCacheKey(path)}|{directionRow}|{pattern}";
-            if (!_eventGraphicCache.TryGetValue(cacheKey, out var sprite))
-            {
-                var bitmap = LoadCachedBitmap(path);
-                var frameWidth = bitmap.PixelWidth / 4;
-                var frameHeight = bitmap.PixelHeight / 4;
-                if (frameWidth <= 0 || frameHeight <= 0)
-                {
-                    return false;
-                }
-
-                sprite = new CroppedBitmap(
-                    bitmap,
-                    new Int32Rect(
-                        pattern * frameWidth,
-                        directionRow * frameHeight,
-                        frameWidth,
-                        frameHeight));
-                sprite.Freeze();
-                _eventGraphicCache[cacheKey] = sprite;
-            }
-
-            dc.DrawImage(sprite, destination);
-            return true;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-    }
-
-    private void RedrawGrid()
-    {
-        UpdateGridOpacity();
-        if (!_showGrid || _mapData == null || _mapData.Width <= 0 || _mapData.Height <= 0 ||
-            _currentZoom < 0.1)
-        {
-            if (_gridVisualHasContent)
-            {
-                using (_gridVisual.RenderOpen()) { }
-                _gridVisualHasContent = false;
-            }
-            return;
-        }
-
-        var mapWidth = _mapData.Width * TileSize;
-        var mapHeight = _mapData.Height * TileSize;
-        if (_cachedGridGeometry == null || _cachedGridWidth != mapWidth || _cachedGridHeight != mapHeight)
-        {
-            var geometry = new StreamGeometry();
-            using (var context = geometry.Open())
-            {
-                for (var x = 0; x <= mapWidth; x += TileSize)
-                {
-                    context.BeginFigure(new Point(x, 0), false, false);
-                    context.LineTo(new Point(x, mapHeight), true, false);
-                }
-
-                for (var y = 0; y <= mapHeight; y += TileSize)
-                {
-                    context.BeginFigure(new Point(0, y), false, false);
-                    context.LineTo(new Point(mapWidth, y), true, false);
-                }
-            }
-            geometry.Freeze();
-            _cachedGridGeometry = geometry;
-
-            var border = new StreamGeometry();
-            using (var context = border.Open())
-            {
-                context.BeginFigure(new Point(0, 0), false, false);
-                context.LineTo(new Point(mapWidth, 0), true, false);
-                context.LineTo(new Point(mapWidth, mapHeight), true, false);
-                context.LineTo(new Point(0, mapHeight), true, false);
-                context.LineTo(new Point(0, 0), true, false);
-            }
-            border.Freeze();
-            _cachedMapBorderGeometry = border;
-            _cachedGridWidth = mapWidth;
-            _cachedGridHeight = mapHeight;
-            _gridVisualHasContent = false;
-        }
-
-        if (_gridVisualHasContent) return;
-
-        using (var dc = _gridVisual.RenderOpen())
-        {
-            dc.DrawGeometry(null, GridPen, _cachedGridGeometry);
-            if (_cachedMapBorderGeometry != null)
-                dc.DrawGeometry(null, MapBorderPen, _cachedMapBorderGeometry);
-        }
-        _gridVisualHasContent = true;
-    }
-
-    private void InitHoverVisual()
-    {
-        using var dc = _hoverVisual.RenderOpen();
-        dc.DrawRectangle(null, HoverPen, new Rect(0, 0, TileSize, TileSize));
-        _hoverVisual.Opacity = 0;
-    }
-
-    private void UpdateHoverTilePosition(int? x, int? y)
-    {
-        if (x.HasValue && y.HasValue)
-        {
-            _hoverTransform.X = x.Value * TileSize;
-            _hoverTransform.Y = y.Value * TileSize;
-            _hoverVisual.Opacity = 1;
+            // Inertie après un panoramique : décélération exponentielle.
+            _targetX = ClampX(_x + _velocity.X * dt, _zoom); _targetY = ClampY(_y + _velocity.Y * dt, _zoom);
+            if (_targetX == _x) _velocity.X = 0;
+            if (_targetY == _y) _velocity.Y = 0;
+            _x = _targetX; _y = _targetY;
+            _velocity *= Math.Exp(-5.5 * dt);
+            moved = true;
         }
         else
         {
-            _hoverVisual.Opacity = 0;
-        }
-    }
-
-    private void RedrawSelection()
-    {
-        using var dc = _selectionVisual.RenderOpen();
-
-        // Tuile sélectionnée uniquement (invalidation rare, lors d'un clic)
-        if (_selectedTile.HasValue && _mapData != null)
-        {
-            var sx = (int)_selectedTile.Value.X;
-            var sy = (int)_selectedTile.Value.Y;
-            if (sx >= 0 && sx < _mapData.Width && sy >= 0 && sy < _mapData.Height)
+            _velocity = default;
+            var ease = 1 - Math.Exp(-20 * dt);
+            if (_zoom != _targetZoom)
             {
-                dc.DrawRectangle(SelectionBrush, SelectionPen, new Rect(sx * TileSize, sy * TileSize, TileSize, TileSize));
+                var anchorX = _x + _zoomAnchor.X / _zoom;
+                var anchorY = _y + _zoomAnchor.Y / _zoom;
+                _zoom = Math.Abs(Math.Log(_targetZoom / _zoom)) < 0.002 ? _targetZoom : _zoom * Math.Pow(_targetZoom / _zoom, ease);
+                _x = _targetX = ClampX(anchorX - _zoomAnchor.X / _zoom, _zoom);
+                _y = _targetY = ClampY(anchorY - _zoomAnchor.Y / _zoom, _zoom);
+                moved = true;
+            }
+            else if (_x != _targetX || _y != _targetY)
+            {
+                _x += (_targetX - _x) * ease;
+                _y += (_targetY - _y) * ease;
+                if (Math.Abs(_targetX - _x) * _zoom < 0.3) _x = _targetX;
+                if (Math.Abs(_targetY - _y) * _zoom < 0.3) _y = _targetY;
+                moved = true;
             }
         }
+        if (moved)
+        {
+            _viewDirty = true;
+            ViewChanged?.Invoke();
+        }
+        return moved;
     }
 
-    public void ZoomIn() => ZoomAt(1.25, new Point(ActualWidth / 2, ActualHeight / 2));
-    public void ZoomOut() => ZoomAt(0.8, new Point(ActualWidth / 2, ActualHeight / 2));
-    public void ResetZoom()
+    // Une carte plus petite que la vue est centrée ; sinon on tolère une marge autour des bords.
+    private double ClampX(double x, double zoom) => Clamp(x, MapPixelWidth, ActualWidth / zoom, zoom);
+    private double ClampY(double y, double zoom) => Clamp(y, MapPixelHeight, ActualHeight / zoom, zoom);
+    private static double Clamp(double value, double map, double view, double zoom)
     {
-        _zoomSettleTimer.Stop();
-        _currentZoom = 1.0;
-        _matrixTransform.Matrix = Matrix.Identity;
-        UpdateZoomQuality();
-        RefreshVisibleChunks();
-        RedrawGrid();
-        ZoomChanged?.Invoke(_currentZoom);
+        if (map <= view) return (map - view) / 2;
+        var margin = Math.Min(48 / zoom, view / 4);
+        return Math.Clamp(value, -margin, map - view + margin);
+    }
+
+    private Rect VisibleMapRect() => new(_x, _y, Math.Max(1, ActualWidth / _zoom), Math.Max(1, ActualHeight / _zoom));
+    private double SnapX(double mapX) => Math.Round((mapX - _x) * _zoom * _dpi) / _dpi;
+    private double SnapY(double mapY) => Math.Round((mapY - _y) * _zoom * _dpi) / _dpi;
+
+    // ---- Dessin ----
+    private int CurrentLevel => Math.Clamp((int)Math.Floor(Math.Log2(1 / _zoom) + 0.05), 0, ChunkRenderer.CoarseLevel);
+
+    private void DrawView()
+    {
+        var level = CurrentLevel;
+        // Au-delà de 100 % les pixels restent nets ; en réduction, le filtrage évite le scintillement pendant le défilement.
+        RenderOptions.SetBitmapScalingMode(_tilesVisual, _zoom >= 1 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.Linear);
+        using (var dc = _tilesVisual.RenderOpen())
+        {
+            if (_showTiles && _chunks.HasScene)
+            {
+                var visible = VisibleChunks(level, 0).ToArray();
+                if (level != ChunkRenderer.CoarseLevel && visible.Any(k => _chunks.Get(k) == null))
+                    foreach (var key in VisibleChunks(ChunkRenderer.CoarseLevel, 0)) DrawChunk(dc, key);
+                foreach (var key in visible) DrawChunk(dc, key);
+            }
+        }
+        RequestChunks(level);
+        DrawGrid();
+        _eventsTransform.Matrix = new Matrix(_zoom, 0, 0, _zoom, Math.Round(-_x * _zoom * _dpi) / _dpi, Math.Round(-_y * _zoom * _dpi) / _dpi);
+        CompleteInitialRender(level);
+    }
+
+    private void DrawChunk(DrawingContext dc, ChunkKey key)
+    {
+        if (_chunks.Get(key) is not { } image) return;
+        var span = (double)(ChunkRenderer.TilesPerChunk(key.Level) * TileSize);
+        // Les bords sont alignés sur les pixels de l'écran : aucune couture entre deux images voisines.
+        double left = SnapX(key.X * span), top = SnapY(key.Y * span), right = SnapX((key.X + 1) * span), bottom = SnapY((key.Y + 1) * span);
+        // Un pixel de recouvrement : le filtrage des bords ne laisse pas transparaître le fond entre deux images.
+        var overlap = 1 / _dpi;
+        dc.DrawImage(image, new Rect(left, top, right - left + overlap, bottom - top + overlap));
+    }
+
+    private IEnumerable<ChunkKey> VisibleChunks(int level, int overscan)
+    {
+        var span = (double)(ChunkRenderer.TilesPerChunk(level) * TileSize);
+        var view = VisibleMapRect();
+        int startX = Math.Max(0, (int)Math.Floor(view.Left / span) - overscan), endX = Math.Min(_chunks.Columns(level) - 1, (int)Math.Floor(view.Right / span) + overscan);
+        int startY = Math.Max(0, (int)Math.Floor(view.Top / span) - overscan), endY = Math.Min(_chunks.Rows(level) - 1, (int)Math.Floor(view.Bottom / span) + overscan);
+        for (var y = startY; y <= endY; y++)
+            for (var x = startX; x <= endX; x++)
+                yield return new ChunkKey(level, x, y);
+    }
+
+    private void RequestChunks(int level)
+    {
+        if (!_chunks.HasScene || !_showTiles) return;
+        var span = (double)(ChunkRenderer.TilesPerChunk(level) * TileSize);
+        // Anticipe dans le sens du mouvement.
+        var ahead = new Vector(_targetX - _x, _targetY - _y) + _velocity * 0.25;
+        double cx = (_x + ActualWidth / _zoom / 2 + ahead.X) / span - 0.5, cy = (_y + ActualHeight / _zoom / 2 + ahead.Y) / span - 0.5;
+        var coarse = Enumerable.Range(0, _chunks.Rows(ChunkRenderer.CoarseLevel)).SelectMany(y =>
+            Enumerable.Range(0, _chunks.Columns(ChunkRenderer.CoarseLevel)).Select(x => new ChunkKey(ChunkRenderer.CoarseLevel, x, y)));
+        var visible = VisibleChunks(level, 0).ToHashSet();
+        _chunks.Request(visible.OrderBy(Distance)
+            .Concat(coarse.Where(k => !visible.Contains(k)))   // aperçu complet de la carte, disponible en permanence
+            .Concat(VisibleChunks(level, 1).Where(k => !visible.Contains(k)).OrderBy(Distance)));
+        double Distance(ChunkKey k) => (k.X - cx) * (k.X - cx) + (k.Y - cy) * (k.Y - cy);
+    }
+
+    private void CompleteInitialRender(int level)
+    {
+        if (!_initialRenderPending || _atlas == null || (_showTiles && VisibleChunks(level, 0).Any(k => _chunks.Get(k) == null))) return;
+        _initialRenderPending = _fitPending = false;
+        InitialRenderCompleted?.Invoke();
+    }
+
+    private void DrawGrid()
+    {
+        using var dc = _gridVisual.RenderOpen();
+        if (_map == null) return;
+        double left = SnapX(0), top = SnapY(0), right = SnapX(MapPixelWidth), bottom = SnapY(MapPixelHeight);
+        var step = TileSize * _zoom;
+        if (_showGrid && step >= 7)
+        {
+            // Seules les lignes visibles sont tracées, à un pixel d'écran.
+            var brush = GridBrush((byte)(Math.Clamp((step - 7) / 14, 0, 1) * 70));
+            var pixel = 1 / _dpi;
+            double top0 = Math.Max(0, top), bottom0 = Math.Min(ActualHeight, bottom), left0 = Math.Max(0, left), right0 = Math.Min(ActualWidth, right);
+            if (bottom0 > top0 && right0 > left0)
+            {
+                for (var x = Math.Max(1, (int)(_x / TileSize)); x < _map.Width && SnapX(x * TileSize) <= right0; x++)
+                    dc.DrawRectangle(brush, null, new Rect(SnapX(x * TileSize), top0, pixel, bottom0 - top0));
+                for (var y = Math.Max(1, (int)(_y / TileSize)); y < _map.Height && SnapY(y * TileSize) <= bottom0; y++)
+                    dc.DrawRectangle(brush, null, new Rect(left0, SnapY(y * TileSize), right0 - left0, pixel));
+            }
+        }
+        dc.DrawRectangle(null, BorderPen, new Rect(left - 1, top - 1, right - left + 2, bottom - top + 2));
+    }
+    private static readonly Brush?[] GridBrushes = new Brush?[256];
+    private static Brush GridBrush(byte alpha) => GridBrushes[alpha] ??= FrozenBrush(Color.FromArgb(alpha, 128, 128, 128));
+
+    private void DrawEvents()
+    {
+        _eventsDirty = false;
+        var view = VisibleMapRect();
+        _eventsRegion = Rect.Inflate(view, view.Width / 2, view.Height / 2);
+        using var dc = _eventsVisual.RenderOpen();
+        if (_map == null) return;
+        if (_startPosition is { } start)
+        {
+            var rect = new Rect(start.X * TileSize + 2, start.Y * TileSize + 2, 28, 28);
+            dc.DrawRoundedRectangle(StartFill, EventPen, rect, 4, 4);
+            var text = Label("D", 18);
+            dc.DrawText(text, new Point(rect.X + (28 - text.Width) / 2, rect.Y + (28 - text.Height) / 2));
+        }
+        if (!_showEvents) return;
+        var simplified = _zoom < 0.2;
+        var labels = _zoom >= 0.45;
+        if (_activeLayer != EventsLayer) dc.PushOpacity(0.45);
+        foreach (var ev in _map.Events.Values)
+        {
+            var (x, y) = ReferenceEquals(ev, _draggedEvent) && _draggedTo is { } to ? to : (ev.X, ev.Y);
+            var tile = new Rect(x * TileSize, y * TileSize, TileSize, TileSize);
+            if (!_eventsRegion.IntersectsWith(tile)) continue;
+            if (simplified) { dc.DrawRectangle(Brushes.White, null, Rect.Inflate(tile, -6, -6)); continue; }
+            var marker = Rect.Inflate(tile, -2, -2);
+            dc.DrawRoundedRectangle(EventFill, null, marker, 4, 4);
+            if (ev.Pages.Count > 0 && Sprite(ev.Pages[0]) is { } sprite)
+            {
+                // Comme dans RMXP : proportions conservées, tête du personnage visible.
+                var scale = Math.Max(marker.Width / sprite.PixelWidth, Math.Min(1, marker.Width / sprite.PixelWidth));
+                double w = sprite.PixelWidth * scale, h = sprite.PixelHeight * scale;
+                dc.PushClip(new RectangleGeometry(marker, 4, 4));
+                if (ev.Pages[0].Opacity < 255) dc.PushOpacity(Math.Max(0.15, ev.Pages[0].Opacity / 255.0));
+                dc.DrawImage(sprite, new Rect(marker.X + (marker.Width - w) / 2, h > marker.Height ? marker.Y - Math.Min(4, h - marker.Height) / 2 : marker.Y + (marker.Height - h) / 2, w, h));
+                if (ev.Pages[0].Opacity < 255) dc.Pop();
+                dc.Pop();
+            }
+            dc.DrawRoundedRectangle(null, EventPen, marker, 4, 4);
+            if (!labels) continue;
+            var label = Label(ev.Id.ToString(CultureInfo.InvariantCulture), 8);
+            var box = new Rect(marker.Right - label.Width - 5, marker.Bottom - label.Height - 3, label.Width + 4, label.Height + 2);
+            dc.DrawRoundedRectangle(LabelFill, null, box, 2, 2);
+            dc.DrawText(label, new Point(box.X + 2, box.Y + 1));
+        }
+        if (_activeLayer != EventsLayer) dc.Pop();
+    }
+
+    private static readonly Dictionary<(string, double), FormattedText> Labels = [];
+    private static FormattedText Label(string text, double size)
+    {
+        if (Labels.TryGetValue((text, size), out var label)) return label;
+        return Labels[(text, size)] = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelTypeface, size, Brushes.White, 1.0);
+    }
+
+    private BitmapSource? Sprite(MapEventPage page)
+    {
+        if (page.TileId >= 384)
+        {
+            var key = ("", page.TileId, 0, 0);
+            if (_sprites.TryGetValue(key, out var tile)) return tile;
+            var index = page.TileId - 384;
+            return _sprites[key] = ImageStore.Crop(_tilesetImage, index % 8 * TileSize, index / 8 * TileSize, TileSize, TileSize);
+        }
+        if (string.IsNullOrEmpty(page.CharacterName) || _resolver == null) return null;
+        var spriteKey = (page.CharacterName, page.CharacterHue, page.Direction, page.Pattern);
+        if (_sprites.TryGetValue(spriteKey, out var sprite)) return sprite;
+        var charset = ImageStore.TryLoad(_resolver.ResolveAsset("Graphics", "Characters", page.CharacterName), page.CharacterHue);
+        return _sprites[spriteKey] = ImageStore.CharacterFrame(charset, page.Direction, page.Pattern);
+    }
+
+    private Rect ScreenRect(int x, int y, int width, int height)
+    {
+        double left = SnapX(x * TileSize), top = SnapY(y * TileSize);
+        return new Rect(left, top, SnapX((x + width) * TileSize) - left, SnapY((y + height) * TileSize) - top);
+    }
+
+    private void DrawOverlay()
+    {
+        using var dc = _overlayVisual.RenderOpen();
+        if (_map == null) return;
+        if (_activeLayer == EventsLayer || IsReadOnly)
+        {
+            if (_selected is { } s) dc.DrawRectangle(SelectionFill, SelectionPen, ScreenRect(s.X, s.Y, 1, 1));
+            if (_hover is { } h && !_panning) dc.DrawRectangle(null, HoverPen, Rect.Inflate(ScreenRect(h.X, h.Y, 1, 1), -1, -1));
+            return;
+        }
+        if (_region is { } region) dc.DrawRectangle(ShapeFill, ShapePen, ScreenRect(region.X, region.Y, region.Width, region.Height));
+        if (_hover is not { } hover || _panning) return;
+        if (_pasting is { } pasting)
+        {
+            dc.DrawRectangle(ShapeFill, ShapePen, ScreenRect(hover.X, hover.Y, pasting.Width, pasting.Height));
+            return;
+        }
+        if (_dragStart is { } start && (_picking || Tool is MapTool.Rectangle or MapTool.Ellipse or MapTool.Select))
+        {
+            var shape = ScreenRect(Math.Min(start.X, hover.X), Math.Min(start.Y, hover.Y), Math.Abs(hover.X - start.X) + 1, Math.Abs(hover.Y - start.Y) + 1);
+            if (Tool == MapTool.Ellipse && !_picking)
+                dc.DrawEllipse(ShapeFill, ShapePen, new Point(shape.X + shape.Width / 2, shape.Y + shape.Height / 2), shape.Width / 2, shape.Height / 2);
+            else dc.DrawRectangle(ShapeFill, ShapePen, shape);
+            return;
+        }
+        var size = Tool == MapTool.Pencil ? (Brush.Width, Brush.Height) : (Width: 1, Height: 1);
+        var cursor = ScreenRect(hover.X, hover.Y, size.Item1, size.Item2);
+        dc.DrawRectangle(null, HoverShadow, cursor);
+        dc.DrawRectangle(null, HoverPen, cursor);
+    }
+
+    // ---- Navigation ----
+    public void ZoomIn() => ZoomTo(NextZoom(1), new Point(ActualWidth / 2, ActualHeight / 2));
+    public void ZoomOut() => ZoomTo(NextZoom(-1), new Point(ActualWidth / 2, ActualHeight / 2));
+    public void ResetZoom() => ZoomTo(1, new Point(ActualWidth / 2, ActualHeight / 2));
+
+    private double NextZoom(int direction)
+    {
+        double[] steps = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+        return direction > 0 ? steps.FirstOrDefault(s => s > _targetZoom * 1.01, MaxZoom) : steps.LastOrDefault(s => s < _targetZoom * 0.99, MinZoom);
+    }
+
+    public void ZoomTo(double zoom, Point anchor)
+    {
+        if (_map == null) return;
+        _velocity = default;
+        _zoomAnchor = anchor;
+        _targetZoom = Math.Clamp(zoom, MinZoom, MaxZoom);
+        ZoomChanged?.Invoke(_targetZoom);
+        Wake();
     }
 
     public void FitToWindow()
     {
-        if (_mapData == null || ActualWidth <= 0 || ActualHeight <= 0) return;
-        _zoomSettleTimer.Stop();
-
-        var mapWidth = _mapData.Width * TileSize;
-        var mapHeight = _mapData.Height * TileSize;
-
-        var scaleX = (ActualWidth - 40) / mapWidth;
-        var scaleY = (ActualHeight - 40) / mapHeight;
-        var scale = Math.Min(Math.Min(scaleX, scaleY), 2.0); // max 200% pour petit ajustement
-        if (scale < 0.1) scale = 0.1;
-
-        _currentZoom = scale;
-        var offsetX = (ActualWidth - mapWidth * scale) / 2;
-        var offsetY = (ActualHeight - mapHeight * scale) / 2;
-
-        var m = new Matrix();
-        m.Scale(scale, scale);
-        m.Translate(offsetX, offsetY);
-        _matrixTransform.Matrix = m;
-
-        UpdateZoomQuality();
-        RefreshVisibleChunks();
-        RedrawGrid();
-        ZoomChanged?.Invoke(_currentZoom);
+        if (_map == null || ActualWidth <= 0 || ActualHeight <= 0) return;
+        _velocity = default;
+        _zoom = _targetZoom = Math.Clamp(Math.Min((ActualWidth - 24) / MapPixelWidth, (ActualHeight - 24) / MapPixelHeight), MinZoom, 2);
+        _x = _targetX = ClampX(0, _zoom);
+        _y = _targetY = ClampY(0, _zoom);
+        _viewDirty = true;
+        ZoomChanged?.Invoke(_zoom);
+        ViewChanged?.Invoke();
+        Wake();
     }
 
-    private void ZoomAt(double factor, Point center, bool refreshContent = true)
+    /// <summary>Défilement animé, en pixels d'écran.</summary>
+    public void ScrollBy(double dx, double dy)
     {
-        var newZoom = _currentZoom * factor;
-        if (newZoom is < 0.1 or > 8.0) return;
-
-        var m = _matrixTransform.Matrix;
-        m.ScaleAt(factor, factor, center.X, center.Y);
-        _matrixTransform.Matrix = m;
-
-        _currentZoom = newZoom;
-        UpdateGridOpacity();
-        if (refreshContent)
-        {
-            _zoomSettleTimer.Stop();
-            UpdateZoomQuality();
-            RefreshVisibleChunks();
-            RedrawGrid();
-        }
-        else
-        {
-            _zoomSettleTimer.Stop();
-            _zoomSettleTimer.Start();
-        }
-        ZoomChanged?.Invoke(_currentZoom);
+        if (_map == null) return;
+        _velocity = default;
+        _targetX = ClampX(_targetX + dx / _zoom, _zoom);
+        _targetY = ClampY(_targetY + dy / _zoom, _zoom);
+        Wake();
     }
 
-    private void UpdateGridOpacity() =>
-        _gridVisual.Opacity = Math.Clamp((_currentZoom - 0.1) / 0.5, 0, 1);
-
-    private void UpdateZoomQuality()
+    /// <summary>Positionne directement la vue (barres de défilement), en pixels de carte.</summary>
+    public void ScrollTo(double? x, double? y)
     {
-        var simplifyEvents = _currentZoom < SimplifiedEventsZoomThreshold;
-        if (_simplifiedEventsActive != simplifyEvents)
-        {
-            _simplifiedEventsActive = simplifyEvents;
-            RedrawEvents();
-        }
+        if (_map == null) return;
+        _velocity = default;
+        if (x is { } newX) _x = _targetX = ClampX(newX, _zoom);
+        if (y is { } newY) _y = _targetY = ClampY(newY, _zoom);
+        _viewDirty = true;
+        Wake();
     }
 
-    private void OnMouseDown(object sender, MouseButtonEventArgs e)
+    public void CenterOn(int tileX, int tileY)
+    {
+        if (_map == null) return;
+        _targetX = ClampX(tileX * TileSize + 16 - ActualWidth / _zoom / 2, _zoom);
+        _targetY = ClampY(tileY * TileSize + 16 - ActualHeight / _zoom / 2, _zoom);
+        Wake();
+    }
+
+    public void Select(int x, int y)
+    {
+        _selected = (x, y);
+        _overlayDirty = true;
+        Wake();
+    }
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        if (_map == null) return;
+        var notches = e.Delta / 120.0; // fraction sur les pavés tactiles de précision
+        if (WheelZooms != Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            _velocity = default;
+            _zoomAnchor = e.GetPosition(this);
+            _targetZoom = Math.Clamp(_targetZoom * Math.Pow(1.2, notches), MinZoom, MaxZoom);
+            if (Math.Abs(_targetZoom - 1) < 0.04) _targetZoom = 1;
+            ZoomChanged?.Invoke(_targetZoom);
+            Wake();
+            return;
+        }
+        var distance = -notches * 120;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) ScrollBy(distance, 0);
+        else ScrollBy(0, distance);
+    }
+
+    // ---- Souris ----
+    private (int X, int Y) TileAt(Point p) => ((int)Math.Floor((_x + p.X / _zoom) / TileSize), (int)Math.Floor((_y + p.Y / _zoom) / TileSize));
+    private bool Inside((int X, int Y) t) => _map != null && t.X >= 0 && t.Y >= 0 && t.X < _map.Width && t.Y < _map.Height;
+    private MapEvent? EventAt((int X, int Y) t) => _showEvents ? _map?.Events.Values.FirstOrDefault(e => e.X == t.X && e.Y == t.Y) : null;
+    private void NotifyTile(Action<int, int, short, short, short>? handler, (int X, int Y) t)
+    {
+        if (_map != null) handler?.Invoke(t.X, t.Y, _map.TileData[t.X, t.Y, 0], _map.TileData[t.X, t.Y, 1], _map.TileData[t.X, t.Y, 2]);
+    }
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
     {
         Focus();
-        if (e.ChangedButton == MouseButton.Right)
-        {
-            var rightMapPos = GetMapCoordinates(e.GetPosition(this));
-            if (rightMapPos is { } rightTile && _mapData != null)
-            {
-                var rx = (int)rightTile.X;
-                var ry = (int)rightTile.Y;
-                if (rx >= 0 && rx < _mapData.Width && ry >= 0 && ry < _mapData.Height)
-                {
-                    _selectedTile = new Point(rx, ry);
-                    RedrawSelection();
-                    var existing = _mapData.Events.Values.FirstOrDefault(ev =>
-                        (_eventEdits.TryGetValue(ev.Id, out var edit) ? edit.X == rx && edit.Y == ry : ev.X == rx && ev.Y == ry));
-                    var menu = new ContextMenu();
-                    var create = new MenuItem { Header = "Nouvel événement", IsEnabled = existing == null };
-                    create.Click += (_, _) => NewEventRequested?.Invoke(rx, ry);
-                    menu.Items.Add(create);
-                    if (existing != null)
-                    {
-                        var open = new MenuItem { Header = $"Ouvrir EV{existing.Id:D3} — {existing.Name}" };
-                        open.Click += (_, _) => EventSelected?.Invoke(existing);
-                        menu.Items.Add(open);
-                        var delete = new MenuItem { Header = $"Supprimer EV{existing.Id:D3}…" };
-                        delete.Click += (_, _) => DeleteEventRequested?.Invoke(existing);
-                        menu.Items.Add(new Separator());
-                        menu.Items.Add(delete);
-                    }
-                    ContextMenu = menu;
-                    menu.PlacementTarget = this;
-                    menu.IsOpen = true;
-                    e.Handled = true;
-                    return;
-                }
-            }
-            return;
-        }
+        if (_map == null) return;
+        var position = e.GetPosition(this);
+        var tile = TileAt(position);
+        e.Handled = true;
 
-        if (e.ChangedButton == MouseButton.Middle ||
-            (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)))
+        if (e.ChangedButton == MouseButton.Middle || (e.ChangedButton == MouseButton.Left && (_spaceDown || Keyboard.Modifiers == ModifierKeys.Control)))
         {
-            _isPanning = true;
-            _gridVisual.Opacity = 0;
-            _lastMousePos = e.GetPosition(this);
+            _panning = true;
+            _velocity = default;
+            _targetZoom = _zoom;
+            _lastMouse = position;
+            _panSamples.Clear();
             Cursor = Cursors.SizeAll;
             CaptureMouse();
-            e.Handled = true;
+            Wake();
+            return;
+        }
+        _velocity = default;
+
+        if (_activeLayer != EventsLayer && !IsReadOnly)
+        {
+            if (_pasting is { } pasting)
+            {
+                _pasting = null;
+                if (e.ChangedButton == MouseButton.Left) ApplyRegion(pasting, tile.X, tile.Y);
+                _overlayDirty = true;
+                Wake();
+                return;
+            }
+            if (e.ChangedButton == MouseButton.Left) BeginDraw(tile);
+            else if (e.ChangedButton == MouseButton.Right && Inside(tile))
+            {
+                _picking = true;
+                _dragStart = tile;
+                CaptureMouse();
+            }
             return;
         }
 
-        if (e.ChangedButton == MouseButton.Left)
+        if (!Inside(tile) || e.ChangedButton is not (MouseButton.Left or MouseButton.Right)) return;
+        _selected = tile;
+        _overlayDirty = true;
+        Wake();
+        var ev = EventAt(tile);
+        if (e.ChangedButton == MouseButton.Right)
         {
-            var mapPos = GetMapCoordinates(e.GetPosition(this));
-            if (mapPos.HasValue && _mapData != null)
-            {
-                var tx = (int)mapPos.Value.X;
-                var ty = (int)mapPos.Value.Y;
-                if (tx >= 0 && tx < _mapData.Width && ty >= 0 && ty < _mapData.Height)
-                {
-                    _selectedTile = new Point(tx, ty);
-                    RedrawSelection();
-
-                    var l1 = _mapData.TileData[tx, ty, 0];
-                    var l2 = _mapData.TileData[tx, ty, 1];
-                    var l3 = _mapData.TileData[tx, ty, 2];
-                    TileClicked?.Invoke(tx, ty, l1, l2, l3);
-
-                    var evt = _showEvents
-                        ? _mapData.Events.Values.FirstOrDefault(ev =>
-                            (_eventEdits.TryGetValue(ev.Id, out var edit) ? edit.X == tx && edit.Y == ty : ev.X == tx && ev.Y == ty))
-                        : null;
-                    if (evt != null)
-                    {
-                        if (e.ClickCount >= 2)
-                        {
-                            EventSelected?.Invoke(evt);
-                            e.Handled = true;
-                            return;
-                        }
-
-                        _draggedEvent = evt;
-                        _draggedEventPosition = new Point(tx, ty);
-                        _draggedEventStartPosition = new Point(tx, ty);
-                        _eventDragMoved = false;
-                        _lastMousePos = e.GetPosition(this);
-                        Cursor = Cursors.SizeAll;
-                        CaptureMouse();
-                        e.Handled = true;
-                    }
-                    else if (e.ClickCount >= 2)
-                    {
-                        NewEventRequested?.Invoke(tx, ty);
-                        e.Handled = true;
-                    }
-                }
-            }
+            if (!IsReadOnly) EventMenuRequested?.Invoke(tile.X, tile.Y, ev);
+            return;
         }
+        NotifyTile(TileClicked, tile);
+        if (IsReadOnly) { if (e.ClickCount == 2) MouseDoubleClickOnTile?.Invoke(); return; }
+        if (e.ClickCount >= 2)
+        {
+            if (ev != null) EventSelected?.Invoke(ev);
+            else NewEventRequested?.Invoke(tile.X, tile.Y);
+            return;
+        }
+        if (ev == null) return;
+        _draggedEvent = ev;
+        _draggedTo = null;
+        CaptureMouse();
     }
 
-    private void OnMouseMove(object sender, MouseEventArgs e)
+    protected override void OnMouseMove(MouseEventArgs e)
     {
-        var pos = e.GetPosition(this);
-
-        if (_isPanning)
+        if (_map == null) return;
+        var position = e.GetPosition(this);
+        if (_panning)
         {
-            var delta = pos - _lastMousePos;
-            _lastMousePos = pos;
-            QueuePan(delta);
+            var delta = position - _lastMouse;
+            _lastMouse = position;
+            _x = _targetX = ClampX(_x - delta.X / _zoom, _zoom);
+            _y = _targetY = ClampY(_y - delta.Y / _zoom, _zoom);
+            var now = Stopwatch.GetTimestamp();
+            _panSamples.Enqueue((now, position));
+            while (_panSamples.Count > 1 && Stopwatch.GetElapsedTime(_panSamples.Peek().Time, now).TotalMilliseconds > 90) _panSamples.Dequeue();
+            _viewDirty = true;
+            ViewChanged?.Invoke();
+            Wake();
             return;
         }
 
-        if (_draggedEvent != null && e.LeftButton == MouseButtonState.Pressed)
+        var tile = TileAt(position);
+        if (_hover == tile || (_hover == null && !Inside(tile))) return;
+        if (_draggedEvent != null)
         {
-            var dragMapPos = GetMapCoordinates(pos);
-            if (dragMapPos is { } target &&
-                _mapData != null &&
-                target.X >= 0 && target.X < _mapData.Width &&
-                target.Y >= 0 && target.Y < _mapData.Height &&
-                _draggedEventPosition != target)
+            if (Inside(tile) && (tile != (_draggedEvent.X, _draggedEvent.Y) || _draggedTo != null))
             {
-                _draggedEventPosition = target;
-                _selectedTile = target;
-                _eventDragMoved = true;
-                RedrawEvents();
-                RedrawSelection();
+                Cursor = Cursors.SizeAll;
+                _draggedTo = tile;
+                _selected = tile;
+                _eventsDirty = true;
             }
+        }
+        else if (_painting && Tool == MapTool.Pencil)
+        {
+            var from = _lastPainted ?? tile;
+            PaintCells(TilePainter.Line(from.X, from.Y, tile.X, tile.Y).SelectMany(BrushFootprint));
+            _lastPainted = tile;
+        }
+        _hover = Inside(tile) || _dragStart != null ? tile : null;
+        _overlayDirty = true;
+        if (Inside(tile)) NotifyTile(TileHovered, tile);
+        Wake();
+    }
 
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        if (IsMouseCaptured) return;
+        _hover = null;
+        _overlayDirty = true;
+        Wake();
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        if (_map == null) return;
+        e.Handled = true;
+        if (_panning)
+        {
+            _panning = false;
+            ReleaseMouseCapture();
+            Cursor = _activeLayer == EventsLayer ? Cursors.Arrow : Cursors.Pen;
+            if (_panSamples.Count > 1)
+            {
+                var now = Stopwatch.GetTimestamp();
+                var (time, first) = _panSamples.Peek();
+                var seconds = Stopwatch.GetElapsedTime(time, now).TotalSeconds;
+                if (seconds is > 0.005 and < 0.15) _velocity = (first - e.GetPosition(this)) / seconds / _zoom;
+            }
+            _overlayDirty = true;
+            Wake();
             return;
         }
-
-        var mapPos = GetMapCoordinates(pos);
-        if (mapPos.HasValue && _mapData != null)
+        if (_draggedEvent is { } ev && e.ChangedButton == MouseButton.Left)
         {
-            var tx = (int)mapPos.Value.X;
-            var ty = (int)mapPos.Value.Y;
-
-            if (_hoveredTile != new Point(tx, ty))
-            {
-                _hoveredTile = new Point(tx, ty);
-
-                if (tx >= 0 && tx < _mapData.Width && ty >= 0 && ty < _mapData.Height)
-                {
-                    UpdateHoverTilePosition(tx, ty);
-                    var l1 = _mapData.TileData[tx, ty, 0];
-                    var l2 = _mapData.TileData[tx, ty, 1];
-                    var l3 = _mapData.TileData[tx, ty, 2];
-                    QueueHoverInfoUpdate((tx, ty, l1, l2, l3));
-                }
-                else
-                {
-                    UpdateHoverTilePosition(null, null);
-                    QueueHoverInfoUpdate(null);
-                }
-            }
-        }
-        else
-        {
-            if (_hoveredTile != null)
-            {
-                _hoveredTile = null;
-                UpdateHoverTilePosition(null, null);
-                QueueHoverInfoUpdate(null);
-            }
-        }
-    }
-
-    private void QueueHoverInfoUpdate((int X, int Y, short L1, short L2, short L3)? hoverInfo)
-    {
-        _pendingHoverInfo = hoverInfo;
-        if (_hoverUpdateOperation is { Status: DispatcherOperationStatus.Pending }) return;
-        _hoverUpdateOperation = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(FlushHoverInfo));
-    }
-
-    private void FlushHoverInfo()
-    {
-        _hoverUpdateOperation = null;
-        if (_pendingHoverInfo is { } hoverInfo)
-            TileHovered?.Invoke(hoverInfo.X, hoverInfo.Y, hoverInfo.L1, hoverInfo.L2, hoverInfo.L3);
-        _pendingHoverInfo = null;
-    }
-
-    private void OnMouseUp(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton == MouseButton.Left && _draggedEvent != null)
-        {
-            var draggedEvent = _draggedEvent;
-            var destination = _draggedEventPosition;
-            var shouldMove = _eventDragMoved && destination.HasValue &&
-                             destination != _draggedEventStartPosition;
+            var to = _draggedTo;
             _draggedEvent = null;
-            _draggedEventPosition = null;
-            _draggedEventStartPosition = null;
-            _eventDragMoved = false;
+            _draggedTo = null;
             Cursor = Cursors.Arrow;
             ReleaseMouseCapture();
-            RedrawEvents();
-
-            if (shouldMove)
-                EventPositionChanged?.Invoke(draggedEvent, (int)destination!.Value.X, (int)destination.Value.Y);
-
-            e.Handled = true;
+            _eventsDirty = true;
+            Wake();
+            if (to is { } target && target != (ev.X, ev.Y)) EventPositionChanged?.Invoke(ev, target.X, target.Y);
             return;
         }
-
-        if (_isPanning)
+        if (_picking && e.ChangedButton == MouseButton.Right)
         {
-            FlushPendingPan();
-            _isPanning = false;
-            _gridVisual.Opacity = 1;
-            RedrawGrid();
-            Cursor = Cursors.Arrow;
+            var (start, end) = (_dragStart!.Value, TileAt(e.GetPosition(this)));
+            _picking = false;
+            _dragStart = null;
             ReleaseMouseCapture();
-            e.Handled = true;
+            // Maj : la pipette garde la forme exacte des autotiles.
+            Brush = TilePainter.Pick(_map.TileData, _activeLayer, start.X, start.Y, end.X, end.Y) with { Raw = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) };
+            BrushPicked?.Invoke(Brush);
+            _overlayDirty = true;
+            Wake();
+            return;
         }
+        if (_painting && e.ChangedButton == MouseButton.Left) EndDraw(TileAt(e.GetPosition(this)));
     }
 
-    private void QueuePan(Vector delta)
+    protected override void OnLostMouseCapture(MouseEventArgs e)
     {
-        _pendingPanOffset += delta;
-        if (_panUpdateQueued) return;
-
-        _panUpdateQueued = true;
-        _panOperation = Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(FlushPendingPan));
+        if (_painting) EndDraw(_hover ?? _dragStart ?? (0, 0));
+        _panning = _picking = false;
+        _draggedEvent = null;
+        _dragStart = null;
     }
 
-    private void FlushPendingPan()
+    private void CancelInteraction()
     {
-        _panUpdateQueued = false;
-        _panOperation = null;
-        if (_pendingPanOffset.X == 0 && _pendingPanOffset.Y == 0) return;
-
-        var m = _matrixTransform.Matrix;
-        m.Translate(_pendingPanOffset.X, _pendingPanOffset.Y);
-        _matrixTransform.Matrix = m;
-        _pendingPanOffset = default;
-        RefreshVisibleChunks();
-        if (!_isPanning) RedrawGrid();
+        _panning = _painting = _picking = false;
+        _draggedEvent = null;
+        _draggedTo = null;
+        _dragStart = null;
+        _strokeChanges = null;
+        _velocity = default;
+        if (IsMouseCaptured) ReleaseMouseCapture();
     }
 
-    private void OnMouseWheel(object sender, MouseWheelEventArgs e)
+    // ---- Dessin de tuiles ----
+    private IEnumerable<(int X, int Y)> BrushFootprint((int X, int Y) at)
     {
-        QueueZoom(e.Delta > 0 ? 1.2 : 1.0 / 1.2, e.GetPosition(this));
+        for (var y = 0; y < Brush.Height; y++)
+            for (var x = 0; x < Brush.Width; x++)
+                yield return (at.X + x, at.Y + y);
+    }
+
+    private void BeginDraw((int X, int Y) tile)
+    {
+        if (_map == null) return;
+        _painting = true;
+        _dragStart = tile;
+        _strokeChanges = [];
+        _region = null;
+        CaptureMouse();
+        if (Tool == MapTool.Pencil)
+        {
+            PaintCells(BrushFootprint(tile));
+            _lastPainted = tile;
+        }
+        else if (Tool == MapTool.Fill && Inside(tile)) PaintCells(TilePainter.FloodArea(_map.TileData, _activeLayer, tile.X, tile.Y));
+        _overlayDirty = true;
+        Wake();
+    }
+
+    private void EndDraw((int X, int Y) end)
+    {
+        _painting = false;
+        var start = _dragStart ?? end;
+        if (Tool == MapTool.Rectangle) PaintCells(TilePainter.Rectangle(start.X, start.Y, end.X, end.Y));
+        else if (Tool == MapTool.Ellipse) PaintCells(TilePainter.Ellipse(start.X, start.Y, end.X, end.Y));
+        else if (Tool == MapTool.Select && _map != null)
+        {
+            int left = Math.Max(0, Math.Min(start.X, end.X)), top = Math.Max(0, Math.Min(start.Y, end.Y));
+            int right = Math.Min(_map.Width - 1, Math.Max(start.X, end.X)), bottom = Math.Min(_map.Height - 1, Math.Max(start.Y, end.Y));
+            _region = right >= left && bottom >= top ? new Int32Rect(left, top, right - left + 1, bottom - top + 1) : null;
+        }
+        _dragStart = null;
+        _lastPainted = null;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        CommitStroke();
+        _overlayDirty = true;
+        Wake();
+    }
+
+    private void PaintCells(IEnumerable<(int X, int Y)> cells)
+    {
+        if (_map == null || _activeLayer == EventsLayer) return;
+        var origin = _dragStart ?? _hover ?? (0, 0);
+        var changed = TilePainter.Paint(_map.TileData, _activeLayer, cells, Brush, origin.X, origin.Y, Brush.Raw || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+        if (changed.Count == 0) return;
+        _strokeChanges ??= [];
+        _strokeChanges.UnionWith(changed);
+        _chunks.Invalidate(changed, CurrentLevel);
+        _viewDirty = true;
+        Wake();
+    }
+
+    private void CommitStroke()
+    {
+        var any = _strokeChanges is { Count: > 0 };
+        _strokeChanges = null;
+        if (any) TilesEdited?.Invoke();
+    }
+
+    // ---- Zone sélectionnée (trois couches, comme RMXP) ----
+    private TileRegion? _pasting;
+
+    public TileRegion? CopyRegion() => _map != null && _region is { } r ? TilePainter.CopyRegion(_map.TileData, r.X, r.Y, r.Width, r.Height) : null;
+
+    public void ClearRegion()
+    {
+        if (_map == null || _region is not { } r) return;
+        ApplyRegion(new TileRegion(r.Width, r.Height, new short[r.Width * r.Height * 3]), r.X, r.Y);
+    }
+
+    /// <summary>La zone suit le curseur jusqu'au clic qui la pose ; Échap l'abandonne.</summary>
+    public void BeginPaste(TileRegion region)
+    {
+        _pasting = region;
+        _region = null;
+        _overlayDirty = true;
+        Focus();
+        Wake();
+    }
+
+    private void ApplyRegion(TileRegion region, int x, int y)
+    {
+        var changed = TilePainter.PasteRegion(_map!.TileData, region, x, y);
+        if (changed.Count == 0) return;
+        _chunks.Invalidate(changed, CurrentLevel);
+        _viewDirty = true;
+        Wake();
+        TilesEdited?.Invoke();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && _pasting != null) { _pasting = null; _overlayDirty = true; Wake(); e.Handled = true; return; }
+        if (e.Key == Key.Space) { _spaceDown = true; if (!IsMouseCaptured) Cursor = Cursors.Hand; e.Handled = true; return; }
+        var step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 320 : 96;
+        switch (e.Key)
+        {
+            case Key.Left: ScrollBy(-step, 0); break;
+            case Key.Right: ScrollBy(step, 0); break;
+            case Key.Up: ScrollBy(0, -step); break;
+            case Key.Down: ScrollBy(0, step); break;
+            case Key.PageUp: ScrollBy(0, -ActualHeight * 0.9); break;
+            case Key.PageDown: ScrollBy(0, ActualHeight * 0.9); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        if (e.Key != Key.Space) return;
+        _spaceDown = false;
+        if (!_panning) Cursor = _activeLayer == EventsLayer ? Cursors.Arrow : Cursors.Pen;
         e.Handled = true;
     }
 
-    private void QueueZoom(double factor, Point center)
-    {
-        _pendingZoomFactor *= factor;
-        _pendingZoomCenter = center;
-        if (_zoomUpdateQueued) return;
-
-        _zoomUpdateQueued = true;
-        _zoomOperation = Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(FlushPendingZoom));
-    }
-
-    private void FlushPendingZoom()
-    {
-        _zoomUpdateQueued = false;
-        _zoomOperation = null;
-        if (Math.Abs(_pendingZoomFactor - 1.0) < double.Epsilon) return;
-
-        var factor = _pendingZoomFactor;
-        _pendingZoomFactor = 1.0;
-        ZoomAt(factor, _pendingZoomCenter, refreshContent: false);
-    }
-
-    private Point? GetMapCoordinates(Point screenPos)
-    {
-        var m = _matrixTransform.Matrix;
-        if (!m.HasInverse) return null;
-
-        m.Invert();
-        var mapWorldPos = m.Transform(screenPos);
-        var tileX = (int)Math.Floor(mapWorldPos.X / TileSize);
-        var tileY = (int)Math.Floor(mapWorldPos.Y / TileSize);
-        return new Point(tileX, tileY);
-    }
+    private static Brush FrozenBrush(Color color) { var b = new SolidColorBrush(color); b.Freeze(); return b; }
+    private static Pen FrozenPen(Color color, double thickness) { var p = new Pen(FrozenBrush(color), thickness); p.Freeze(); return p; }
 }
