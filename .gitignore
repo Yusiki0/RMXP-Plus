@@ -1,2 +1,9 @@
+# Sorties de compilation
+bin/
+obj/
+
+# Résultats de tests et fichiers propres à chaque poste
 /TestResults
-/tests
+.vs/
+*.user
+*_wpftmp.csproj
