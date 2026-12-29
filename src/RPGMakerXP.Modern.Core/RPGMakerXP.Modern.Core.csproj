@@ -5,4 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>RPGMakerXP.Modern.Core</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <Using Include="RPGMakerXP.Modern.Localization" />
+    <EmbeddedResource Include="Localization\*.json" LogicalName="Localization.%(Filename).json" />
+  </ItemGroup>
 </Project>

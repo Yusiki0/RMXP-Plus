@@ -18,7 +18,7 @@ public static class ScriptArchive
 
     public static List<ScriptEntry> Load(string root)
     {
-        var array = RubyMarshalReader.Read(ProjectStaging.Read(PathOf(root))) as RubyArray ?? throw new InvalidDataException("Scripts.rxdata : tableau attendu.");
+        var array = RubyMarshalReader.Read(ProjectStaging.Read(PathOf(root))) as RubyArray ?? throw new InvalidDataException(L.T("Scripts.rxdata : tableau attendu."));
         return array.Elements.OfType<RubyArray>().Where(e => e.Count >= 3).Select(e => new ScriptEntry
         {
             MagicNumber = e[0].AsInt(),

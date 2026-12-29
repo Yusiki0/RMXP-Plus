@@ -27,7 +27,7 @@ public sealed class NumberBox : Grid
         VerticalAlignment = VerticalAlignment.Center;
         _value = value; // une valeur d'origine hors bornes est conservée tant qu'elle n'est pas modifiée
         _text.Text = value.ToString(CultureInfo.InvariantCulture);
-        _text.ToolTip = $"De {minimum} à {maximum}";
+        _text.ToolTip = L.F($"De {minimum} à {maximum}");
         Children.Add(_text);
 
         var buttons = new Grid { Width = 18, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 2, 2) };

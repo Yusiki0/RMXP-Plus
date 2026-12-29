@@ -35,7 +35,7 @@ public static class Form
     // ---- Mise en page ----
     public static TextBlock Muted(string text, Thickness margin = default)
     {
-        var block = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeights.Normal, TextWrapping = TextWrapping.Wrap, Margin = margin };
+        var block = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.Normal, TextWrapping = TextWrapping.Wrap, Margin = margin };
         block.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         return block;
     }
@@ -43,8 +43,9 @@ public static class Form
 
     public static StackPanel Stack(params UIElement?[] children) => Panel(Orientation.Vertical, 8, children);
     /// <summary>Champ de recherche avec libellé intégré.</summary>
-    public static Grid Search(TextBox box, string label = "Rechercher…")
+    public static Grid Search(TextBox box, string? label = null)
     {
+        label ??= L.T("Rechercher…");
         var hint = Muted(label, new Thickness(10, 0, 0, 0));
         hint.VerticalAlignment = VerticalAlignment.Center;
         hint.IsHitTestVisible = false;
@@ -80,9 +81,24 @@ public static class Form
         if (editor is FrameworkElement e) System.Windows.Automation.AutomationProperties.SetName(e, label);
         return panel;
     }
+    /// <summary>Ligne « libellé, valeur » en lecture seule. Une valeur longue passe à la ligne au lieu d'être coupée.</summary>
+    public static Grid Property(string label, string value)
+    {
+        var name = Muted(label);
+        name.FontSize = 13;
+        var text = Text(value.Length == 0 ? "—" : value);
+        text.VerticalAlignment = VerticalAlignment.Top;
+        Grid.SetColumn(text, 1);
+        var row = new Grid { Margin = new Thickness(0, 5, 0, 5) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.Children.Add(name);
+        row.Children.Add(text);
+        return row;
+    }
     public static TextBlock Text(string text) => new() { Text = text, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
 
-    public static GroupBox Group(string title, UIElement content) => new() { Header = title, Content = content, Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 10) };
+    public static GroupBox Group(string title, UIElement content) => new() { Header = title, Content = content, Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 10) };
 
     /// <summary>Colonnes proportionnelles séparées par une gouttière.</summary>
     public static Grid Columns(double[] weights, params UIElement[] children)
@@ -150,7 +166,7 @@ public static class Form
     {
         var items = choices.ToList();
         var current = r.Int;
-        if (items.All(i => i.Key != current)) items.Insert(0, new(current, $"(valeur {current})"));
+        if (items.All(i => i.Key != current)) items.Insert(0, new(current, L.F($"(valeur {current})")));
         var combo = new ComboBox
         {
             ItemsSource = items, DisplayMemberPath = "Value", SelectedValuePath = "Key", SelectedValue = current, Width = width, MinHeight = 28,
@@ -178,7 +194,7 @@ public static class Form
     {
         var choices = names.OrderBy(n => n.Key).Select(n => new KeyValuePair<int, string>(n.Key, $"{n.Key:D3} : {n.Value}"));
         if (none != null) choices = choices.Prepend(new(0, none));
-        return Combo(r, choices, width, changed, $"Rechercher : {kind}");
+        return Combo(r, choices, width, changed, L.F($"Rechercher : {kind}"));
     }
 
     public static RadioButton Radio(string label, string group, bool isChecked, Action selected)
@@ -239,13 +255,15 @@ public static class Form
         DockPanel.SetDock(dots, Dock.Right);
         content.Children.Add(dots);
         content.Children.Add(label);
-        var button = new Button { Content = content, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(9, 5, 9, 5), MinHeight = 28 };
+        var button = new Button { Content = content, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(9, 5, 9, 5), MinHeight = 32, FontWeight = FontWeights.Normal };
+        button.SetResourceReference(Control.BackgroundProperty, "FieldBrush");
+        button.SetResourceReference(Control.BorderBrushProperty, "FieldBorderBrush");
         void Refresh() { label.Text = text(); button.ToolTip = label.Text; }
         Refresh();
         button.Click += (_, _) => { open(Window.GetWindow(button)); Refresh(); };
         if (clear != null)
         {
-            var remove = Button("✕", () => { clear(); Refresh(); }, "Aucun");
+            var remove = Button("✕", () => { clear(); Refresh(); }, L.T("Aucun"));
             remove.Margin = new Thickness(4, 0, 0, 0);
             DockPanel.SetDock(remove, Dock.Right);
             panel.Children.Add(remove);
@@ -265,7 +283,7 @@ public static class Form
         }, width);
 
     public static DockPanel Audio(Ref r, EditorContext context, string section, double width = double.NaN) => Picker(
-        () => CommandSummary.Audio(r.Value) is { Length: > 0 } text ? text : "(aucun)",
+        () => CommandSummary.Audio(r.Value) is { Length: > 0 } text ? text : L.T("(aucun)"),
         owner => PickAudio(r, context, section, owner), width,
         () => (r.Value as RubyObject)?.Set("name", ""));
 
@@ -293,7 +311,7 @@ public static class Form
             var source = ImageStore.TryLoad(context.Resolver.ResolveAsset("Graphics", folder, name.Text), hue?.Int ?? 0);
             image.Source = folder == "Characters" ? ImageStore.CharacterFrame(source, 2, 0) : source;
         }
-        var picker = Picker(() => name.Text.Length == 0 ? "(aucune)" : hue is { Int: not 0 } ? $"{name.Text} · teinte {hue.Int}" : name.Text, owner =>
+        var picker = Picker(() => name.Text.Length == 0 ? L.T("(aucune)") : hue is { Int: not 0 } ? L.F($"{name.Text} · teinte {hue.Int}") : name.Text, owner =>
         {
             var window = new AssetPickerWindow(context, folder, name.Text, hue?.Int);
             if (!window.ShowFor(owner)) return;
@@ -331,16 +349,16 @@ public static class Form
     {
         var tone = r.Value is RubyUserDefined d ? RgssTone.FromBytes(d.Data) : default;
         var values = new[] { tone.Red, tone.Green, tone.Blue, tone.Gray };
-        return Sliders(values, ["Rouge", "Vert", "Bleu", "Gris"], [-255, -255, -255, 0],
+        return Sliders(values, [L.T("Rouge"), L.T("Vert"), L.T("Bleu"), L.T("Gris")], [-255, -255, -255, 0],
             () => r.Value = RpgFactory.Tone(values[0], values[1], values[2], values[3]), ApplyTone,
-            [("Normal", [0, 0, 0, 0]), ("Sombre", [-68, -68, -68, 0]), ("Sépia", [34, -34, -68, 170]), ("Crépuscule", [68, -34, -34, 0]), ("Nuit", [-68, -68, 0, 68])]);
+            [(L.T("Normal"), [0, 0, 0, 0]), (L.T("Sombre"), [-68, -68, -68, 0]), (L.T("Sépia"), [34, -34, -68, 170]), (L.T("Crépuscule"), [68, -34, -34, 0]), (L.T("Nuit"), [-68, -68, 0, 68])]);
     }
     /// <summary>Couleur RGSS (0 à 255, alpha compris).</summary>
     public static StackPanel ColorSliders(Ref r)
     {
         var color = r.Value is RubyUserDefined d ? RgssColor.FromBytes(d.Data) : new RgssColor(255, 255, 255, 255);
         var values = new[] { color.Red, color.Green, color.Blue, color.Alpha };
-        return Sliders(values, ["Rouge", "Vert", "Bleu", "Intensité"], [0, 0, 0, 0],
+        return Sliders(values, [L.T("Rouge"), L.T("Vert"), L.T("Bleu"), L.T("Intensité")], [0, 0, 0, 0],
             () => r.Value = RpgFactory.Color(values[0], values[1], values[2], values[3]),
             (v, x) => Mix(ApplyTone([0, 0, 0, 0], x), Color.FromRgb((byte)v[0], (byte)v[1], (byte)v[2]), v[3] / 255), []);
     }
@@ -458,7 +476,7 @@ public static class Form
             var symbol = new TextBlock { Width = 22, FontWeight = FontWeights.Bold, TextAlignment = TextAlignment.Center };
             void Show() { var v = get(id); symbol.Text = symbols[v]; symbol.SetResourceReference(TextBlock.ForegroundProperty, brushes[v]); }
             Show();
-            var row = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Clic : valeur suivante · clic droit : valeur précédente" };
+            var row = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = L.T("Clic : valeur suivante · clic droit : valeur précédente") };
             row.Children.Add(symbol);
             row.Children.Add(new TextBlock { Text = name.Length == 0 ? $"({id:D3})" : name, TextTrimming = TextTrimming.CharacterEllipsis });
             void Cycle(int step) { set(id, (get(id) + step + count) % count); Show(); }

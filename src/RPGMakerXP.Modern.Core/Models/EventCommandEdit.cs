@@ -15,5 +15,9 @@ public sealed record EventCommandEdit
 }
 
 public sealed record EventCommandDefinition(
-    int Code, string Name, string Category, Func<EventCommandEdit> CreateDefault,
-    Func<EventCommandEdit, string?> Validate);
+    int Code, string FrenchName, string Category, Func<EventCommandEdit> CreateDefault,
+    Func<EventCommandEdit, string?> Validate)
+{
+    /// <summary>Nom dans la langue de l'éditeur. <see cref="Category"/> reste en français : il sert d'identifiant.</summary>
+    public string Name => L.T(FrenchName);
+}

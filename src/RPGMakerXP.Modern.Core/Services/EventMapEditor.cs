@@ -89,14 +89,14 @@ public static class EventMapEditor
         var bytes = ProjectStaging.Read(path);
         if (_readCache is { } cache && cache.Path == path && (ReferenceEquals(cache.Bytes, bytes) || cache.Bytes.AsSpan().SequenceEqual(bytes)))
             return cache.Map;
-        var map = RubyMarshalReader.Read(bytes) as RubyObject ?? throw new InvalidDataException("RPG::Map attendu.");
+        var map = RubyMarshalReader.Read(bytes) as RubyObject ?? throw new InvalidDataException(L.T("RPG::Map attendu."));
         _readCache = (path, bytes, map);
         return map;
     }
 
     private static RubyArray ReadList(string root, int mapId, int eventId, int pageIndex)
     {
-        var events = ReadMap(root, mapId).GetInstanceVariable<RubyHash>("events") ?? throw new InvalidDataException("Table des événements absente.");
+        var events = ReadMap(root, mapId).GetInstanceVariable<RubyHash>("events") ?? throw new InvalidDataException(L.T("Table des événements absente."));
         return List(GetEvent(events, eventId), pageIndex);
     }
 
@@ -116,7 +116,7 @@ public static class EventMapEditor
     {
         var commands = ReadList(root, mapId, eventId, pageIndex);
         if (index < 0 || index >= commands.Count || EventCommandList.Code(commands[index]) != 355)
-            throw new ArgumentOutOfRangeException(nameof(index), "La commande sélectionnée n’est pas le début d’un script.");
+            throw new ArgumentOutOfRangeException(nameof(index), L.T("La commande sélectionnée n’est pas le début d’un script."));
         return EventCommandList.ReadText(commands, index);
     }
 
@@ -162,7 +162,7 @@ public static class EventMapEditor
     public static void DeleteEvent(string root, int mapId, int eventId) => Mutate(root, mapId, (_, events) =>
     {
         var entry = events.Entries.FindIndex(e => e.Key is RubyFixnum f && f.Value == eventId);
-        if (entry < 0) throw new KeyNotFoundException($"EV{eventId:D3} est introuvable.");
+        if (entry < 0) throw new KeyNotFoundException(L.F($"EV{eventId:D3} est introuvable."));
         events.Entries.RemoveAt(entry);
         return 0;
     });
@@ -171,7 +171,7 @@ public static class EventMapEditor
         var copy = ReadEvent(root, mapId, eventId);
         copy.Set("x", x);
         copy.Set("y", y);
-        copy.Set("name", copy.Str("name", "Événement") + " copie");
+        copy.Set("name", copy.Str("name", L.T("Événement")) + L.T(" copie"));
         return PutEvent(root, mapId, copy);
     }
     public static void MoveEvent(string root, int mapId, int eventId, int x, int y) => Mutate(root, mapId, (map, events) =>
@@ -186,7 +186,7 @@ public static class EventMapEditor
     // ---- Pages ----
     public static void AddPage(string root, int mapId, int eventId) => ChangePages(root, mapId, eventId, pages => pages.Elements.Add(RpgFactory.EventPage()));
     public static void DuplicatePage(string root, int mapId, int eventId, int pageIndex) => ChangePages(root, mapId, eventId, pages => pages.Elements.Insert(Page(pageIndex, pages), pages.Elements[Page(pageIndex, pages)].DeepClone()));
-    public static void DeletePage(string root, int mapId, int eventId, int pageIndex) => ChangePages(root, mapId, eventId, pages => { if (pages.Count <= 1) throw new InvalidOperationException("Un événement doit conserver au moins une page."); pages.Elements.RemoveAt(Page(pageIndex, pages)); });
+    public static void DeletePage(string root, int mapId, int eventId, int pageIndex) => ChangePages(root, mapId, eventId, pages => { if (pages.Count <= 1) throw new InvalidOperationException(L.T("Un événement doit conserver au moins une page.")); pages.Elements.RemoveAt(Page(pageIndex, pages)); });
     public static void MovePage(string root, int mapId, int eventId, int pageIndex, int destinationIndex) => ChangePages(root, mapId, eventId, pages => { var from = Page(pageIndex, pages); var to = Page(destinationIndex, pages); var p = pages.Elements[from]; pages.Elements.RemoveAt(from); pages.Elements.Insert(to, p); });
 
     // ---- Commandes ----
@@ -219,7 +219,7 @@ public static class EventMapEditor
         change(map);
         int width = map.Int("width"), height = map.Int("height");
         if ((width != oldWidth || height != oldHeight) && (width is < 20 or > 500 || height is < 15 or > 500))
-            throw new ArgumentOutOfRangeException(nameof(change), "Une carte RMXP mesure de 20 × 15 à 500 × 500 tuiles.");
+            throw new ArgumentOutOfRangeException(nameof(change), L.T("Une carte RMXP mesure de 20 × 15 à 500 × 500 tuiles."));
         if (map.GetInstanceVariable("data") is RubyUserDefined data)
         {
             var table = RgssTable.FromBytes(data.Data);
@@ -231,12 +231,12 @@ public static class EventMapEditor
 
     private static RubyArray List(RubyObject ev, int pageIndex)
     {
-        var pages = ev.GetInstanceVariable<RubyArray>("pages") ?? throw new InvalidDataException("Pages absentes.");
-        return (pages[Page(pageIndex, pages)] as RubyObject)?.GetInstanceVariable<RubyArray>("list") ?? throw new InvalidDataException("Liste de commandes absente.");
+        var pages = ev.GetInstanceVariable<RubyArray>("pages") ?? throw new InvalidDataException(L.T("Pages absentes."));
+        return (pages[Page(pageIndex, pages)] as RubyObject)?.GetInstanceVariable<RubyArray>("list") ?? throw new InvalidDataException(L.T("Liste de commandes absente."));
     }
     private static void ChangePages(string root, int mapId, int eventId, Action<RubyArray> change) => Mutate(root, mapId, (_, events) =>
     {
-        change(GetEvent(events, eventId).GetInstanceVariable<RubyArray>("pages") ?? throw new InvalidDataException("Pages absentes."));
+        change(GetEvent(events, eventId).GetInstanceVariable<RubyArray>("pages") ?? throw new InvalidDataException(L.T("Pages absentes.")));
         return 0;
     });
     private static void ChangeCommands(string root, int mapId, int eventId, int pageIndex, Action<RubyArray> change) => Mutate(root, mapId, (_, events) =>
@@ -249,8 +249,8 @@ public static class EventMapEditor
     {
         var path = MapPath(root, mapId);
         var original = ProjectStaging.Read(path);
-        var map = RubyMarshalReader.Read(original) as RubyObject ?? throw new InvalidDataException("RPG::Map attendu.");
-        var events = map.GetInstanceVariable<RubyHash>("events") ?? throw new InvalidDataException("Table des événements absente.");
+        var map = RubyMarshalReader.Read(original) as RubyObject ?? throw new InvalidDataException(L.T("RPG::Map attendu."));
+        var events = map.GetInstanceVariable<RubyHash>("events") ?? throw new InvalidDataException(L.T("Table des événements absente."));
         var result = action(map, events);
         var bytes = RubyMarshalWriter.Write(map);
         PushUndo(path, original);
@@ -259,13 +259,13 @@ public static class EventMapEditor
         return result;
     }
 
-    private static RubyObject GetEvent(RubyHash events, int id) => events[id] as RubyObject ?? throw new KeyNotFoundException($"EV{id:D3} est introuvable.");
+    private static RubyObject GetEvent(RubyHash events, int id) => events[id] as RubyObject ?? throw new KeyNotFoundException(L.F($"EV{id:D3} est introuvable."));
     private static int Page(int oneBased, RubyArray pages) => oneBased is < 1 or > 999 || oneBased > pages.Count ? throw new ArgumentOutOfRangeException(nameof(oneBased)) : oneBased - 1;
     private static int Command(int index, RubyArray commands) => index < 0 || index >= commands.Count ? throw new ArgumentOutOfRangeException(nameof(index)) : index;
     private static void ValidatePosition(RubyObject map, int x, int y)
     {
         if (x < 0 || y < 0 || x >= map.Int("width") || y >= map.Int("height"))
-            throw new ArgumentOutOfRangeException(nameof(x), "Position hors limites de la carte.");
+            throw new ArgumentOutOfRangeException(nameof(x), L.T("Position hors limites de la carte."));
     }
-    private static void ValidateName(string name) { if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Le nom de l'événement ne peut pas être vide."); }
+    private static void ValidateName(string name) { if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException(L.T("Le nom de l'événement ne peut pas être vide.")); }
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -21,15 +20,24 @@ public sealed class TilesetView : FrameworkElement
     private (int X, int Y) _from, _to;
     private bool _selecting;
     private readonly double _cell;
+    // Une couche par rangée : modifier une tuile ne redessine que sa rangée, même dans un tileset très haut.
+    private readonly List<DrawingVisual> _marks = [];
+    private readonly DrawingVisual _hover = new();
+    private (int X, int Y)? _dragCell;
+    private MouseButton _dragButton;
 
     /// <summary>Sélection rectangulaire autorisée (sinon une tuile à la fois).</summary>
     public bool MultiSelect { get; set; } = true;
     public bool ShowSelection { get; set; } = true;
     public bool ShowAutotiles { get; }
-    /// <summary>Symbole à dessiner sur une tuile, avec sa couleur.</summary>
-    public Func<int, (string Text, Brush Color)?>? Overlay { get; set; }
+    /// <summary>Symbole à dessiner sur une tuile, avec le voile qui le détache de l'image.</summary>
+    public Func<int, (Drawing Mark, Brush Veil)>? Overlay { get; set; }
+    /// <summary>Zone de la tuile qui réagira au clic, dans un carré de 32 unités.</summary>
+    public Func<Point, Geometry>? HoverZone { get; set; }
     /// <summary>Clic sur une tuile (identifiant, position relative 0-1, bouton).</summary>
     public event Action<int, Point, MouseButton>? TileClicked;
+    /// <summary>Bouton maintenu, la souris passe sur une autre tuile.</summary>
+    public event Action<int>? TileDragged;
     public event Action<TilePattern>? SelectionChanged;
     public event Action<int>? AutotileExpandRequested;
 
@@ -43,6 +51,7 @@ public sealed class TilesetView : FrameworkElement
         SnapsToDevicePixels = true;
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
+        AddVisualChild(_hover);
         RenderOptions.SetBitmapScalingMode(this, cell >= 32 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
     }
 
@@ -63,7 +72,55 @@ public sealed class TilesetView : FrameworkElement
         }
         InvalidateMeasure();
         InvalidateVisual();
+        RefreshMarks();
     }
+
+    protected override int VisualChildrenCount => _marks.Count + 1;
+    protected override Visual GetVisualChild(int index) => index < _marks.Count ? _marks[index] : _hover;
+
+    /// <summary>Redessine les symboles de toutes les tuiles.</summary>
+    public void RefreshMarks()
+    {
+        var rows = Overlay == null ? 0 : Rows;
+        while (_marks.Count > rows) { RemoveVisualChild(_marks[^1]); _marks.RemoveAt(_marks.Count - 1); }
+        while (_marks.Count < rows) { var row = new DrawingVisual(); _marks.Add(row); AddVisualChild(row); }
+        for (var y = 0; y < rows; y++) DrawMarks(y);
+        DrawHover(null);
+    }
+    /// <summary>Redessine la rangée d'une tuile dont l'attribut vient de changer.</summary>
+    public void RefreshMark(int id)
+    {
+        var y = id < 384 ? 0 : (id - 384) / 8 + HeaderRows;
+        if (y < _marks.Count) DrawMarks(y);
+    }
+    private void DrawMarks(int y)
+    {
+        using var dc = _marks[y].RenderOpen();
+        for (var x = 0; x < 8; x++)
+        {
+            var (mark, veil) = Overlay!(IdAt(x, y));
+            var cell = new Rect(x * _cell, y * _cell, _cell, _cell);
+            dc.DrawRectangle(veil, null, cell);
+            dc.DrawRectangle(GridBrush, null, new Rect(cell.X, cell.Y, _cell, 1));
+            dc.DrawRectangle(GridBrush, null, new Rect(cell.X, cell.Y, 1, _cell));
+            PushCell(dc, x, y);
+            dc.DrawDrawing(mark);
+            dc.Pop();
+        }
+    }
+    private void PushCell(DrawingContext dc, int x, int y) => dc.PushTransform(new MatrixTransform(_cell / 32, 0, 0, _cell / 32, x * _cell, y * _cell));
+    private void DrawHover(Point? point)
+    {
+        using var dc = _hover.RenderOpen();
+        if (HoverZone == null || point is not { } p || Rows == 0) return;
+        var (x, y) = CellAt(p);
+        PushCell(dc, x, y);
+        dc.DrawGeometry(HoverBrush, HoverPen, HoverZone(new Point(p.X / _cell - x, p.Y / _cell - y)));
+        dc.Pop();
+    }
+    private static readonly Brush GridBrush = Transparent(0x70, 0, 0, 0), HoverBrush = Transparent(0x59, 0xFF, 0xFF, 0xFF);
+    private static readonly Pen HoverPen = Frozen(Brushes.White, 1);
+    private static Brush Transparent(byte a, byte r, byte g, byte b) { var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b)); brush.Freeze(); return brush; }
 
     private int IdAt(int x, int y) => ShowAutotiles && y == 0 ? x * 48 : 384 + (y - HeaderRows) * 8 + x;
 
@@ -92,26 +149,11 @@ public sealed class TilesetView : FrameworkElement
                 if (_autotiles[i] is { } image) dc.DrawImage(image, rect);
                 else if (_autotileUsed[i]) dc.DrawRectangle(Brushes.Firebrick, null, rect);
             }
-        if (Overlay != null)
-        {
-            var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            for (var y = 0; y < Rows; y++)
-                for (var x = 0; x < 8; x++)
-                {
-                    if (Overlay(IdAt(x, y)) is not { } mark || mark.Text.Length == 0) continue;
-                    foreach (var (brush, offset) in new[] { ((Brush)Brushes.Black, 1.0), (mark.Color, 0.0) })
-                    {
-                        var text = new FormattedText(mark.Text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, OverlayFace, _cell * (mark.Text.Length > 1 ? 0.38 : 0.62), brush, dpi);
-                        dc.DrawText(text, new Point(x * _cell + (_cell - text.Width) / 2 + offset, y * _cell + (_cell - text.Height) / 2 + offset));
-                    }
-                }
-        }
         if (!ShowSelection) return;
         var area = new Rect(Math.Min(_from.X, _to.X) * _cell, Math.Min(_from.Y, _to.Y) * _cell, (Math.Abs(_to.X - _from.X) + 1) * _cell, (Math.Abs(_to.Y - _from.Y) + 1) * _cell);
         dc.DrawRectangle(null, OuterPen, Rect.Inflate(area, -1, -1));
         dc.DrawRectangle(null, InnerPen, Rect.Inflate(area, -1, -1));
     }
-    private static readonly Typeface OverlayFace = new(new FontFamily("Segoe UI Symbol"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
     private static readonly Pen OuterPen = Frozen(Brushes.Black, 4), InnerPen = Frozen(Brushes.White, 2);
     private static Pen Frozen(Brush brush, double width) { var pen = new Pen(brush, width); pen.Freeze(); return pen; }
 
@@ -125,6 +167,7 @@ public sealed class TilesetView : FrameworkElement
         var id = IdAt(cell.X, cell.Y);
         TileClicked?.Invoke(id, new Point(point.X / _cell - cell.X, point.Y / _cell - cell.Y), e.ChangedButton);
         e.Handled = true;
+        if (TileDragged != null && e.ChangedButton is MouseButton.Left or MouseButton.Right) { (_dragCell, _dragButton) = (cell, e.ChangedButton); CaptureMouse(); }
         if (e.ChangedButton != MouseButton.Left || !ShowSelection) return;
         if (e.ClickCount == 2 && id is >= 48 and < 384) { AutotileExpandRequested?.Invoke(id); return; }
         _from = _to = cell;
@@ -134,14 +177,34 @@ public sealed class TilesetView : FrameworkElement
     }
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        var point = e.GetPosition(this);
+        if (_dragCell is { } last)
+        {
+            var over = CellAt(point);
+            // Un geste rapide saute des tuiles : elles sont parcourues une à une.
+            for (int i = 1, steps = Math.Max(Math.Abs(over.X - last.X), Math.Abs(over.Y - last.Y)); i <= steps; i++)
+                TileDragged?.Invoke(IdAt((int)Math.Round(last.X + (over.X - last.X) * (double)i / steps), (int)Math.Round(last.Y + (over.Y - last.Y) * (double)i / steps)));
+            _dragCell = over;
+        }
+        DrawHover(_dragCell == null ? point : null);
         if (!_selecting || !MultiSelect) return;
-        var cell = CellAt(e.GetPosition(this));
+        var cell = CellAt(point);
         if (cell == _to) return;
         _to = cell;
         InvalidateVisual();
     }
+    protected override void OnMouseLeave(MouseEventArgs e) => DrawHover(null);
+    protected override void OnLostMouseCapture(MouseEventArgs e) => _dragCell = null;
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
+        // Le bouton qui a commencé le geste le termine, quel que soit l'état de l'autre.
+        if (_dragCell != null && e.ChangedButton == _dragButton)
+        {
+            _dragCell = null;
+            ReleaseMouseCapture();
+            DrawHover(e.GetPosition(this));
+            e.Handled = true;
+        }
         if (!_selecting || e.ChangedButton != MouseButton.Left) return;
         _selecting = false;
         ReleaseMouseCapture();

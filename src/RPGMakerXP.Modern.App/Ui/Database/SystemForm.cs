@@ -13,9 +13,9 @@ public static class CommonEventForm
         var c = window.Context;
         var condition = Form.Switch(Ref.Of(o, "switch_id"), c);
         condition.IsEnabled = o.Int("trigger") != 0;
-        var top = Form.Columns([1.4, 1, 1.2], Form.Field("Nom", EntryTab.NameField(window, o)),
-            Form.Field("Déclenchement", Form.Combo(Ref.Of(o, "trigger"), ["Aucun (appelé)", "Automatique", "Processus parallèle"], changed: () => condition.IsEnabled = o.Int("trigger") != 0)),
-            Form.Field("Interrupteur de condition", condition));
+        var top = Form.Columns([1.4, 1, 1.2], Form.Field(L.T("Nom"), EntryTab.NameField(window, o)),
+            Form.Field(L.T("Déclenchement"), Form.Combo(Ref.Of(o, "trigger"), [L.T("Aucun (appelé)"), L.T("Automatique"), L.T("Processus parallèle")], changed: () => condition.IsEnabled = o.Int("trigger") != 0)),
+            Form.Field(L.T("Interrupteur de condition"), condition));
         top.Margin = new Thickness(0, 0, 0, 12);
         var panel = new DockPanel { Tag = "fill" };
         DockPanel.SetDock(top, Dock.Top);
@@ -29,16 +29,16 @@ public static class CommonEventForm
 
 public static class SystemForm
 {
-    private static readonly (string Field, string Label, string Section)[] Sounds =
+    private static (string Field, string Label, string Section)[] Sounds =>
     [
-        ("title_bgm", "Écran titre", "BGM"), ("battle_bgm", "Combat", "BGM"), ("battle_end_me", "Fin de combat", "ME"), ("gameover_me", "Game Over", "ME"),
-        ("cursor_se", "Curseur", "SE"), ("decision_se", "Validation", "SE"), ("cancel_se", "Annulation", "SE"), ("buzzer_se", "Refus", "SE"), ("equip_se", "Équipement", "SE"), ("shop_se", "Achat", "SE"),
-        ("save_se", "Sauvegarde", "SE"), ("load_se", "Chargement", "SE"), ("battle_start_se", "Début de combat", "SE"), ("escape_se", "Fuite", "SE"), ("actor_collapse_se", "Acteur vaincu", "SE"), ("enemy_collapse_se", "Ennemi vaincu", "SE")
+        ("title_bgm", L.T("Écran titre"), "BGM"), ("battle_bgm", L.T("Combat"), "BGM"), ("battle_end_me", L.T("Fin de combat"), "ME"), ("gameover_me", L.T("Game Over"), "ME"),
+        ("cursor_se", L.T("Curseur"), "SE"), ("decision_se", L.T("Validation"), "SE"), ("cancel_se", L.T("Annulation"), "SE"), ("buzzer_se", L.T("Refus"), "SE"), ("equip_se", L.T("Équipement"), "SE"), ("shop_se", L.T("Achat"), "SE"),
+        ("save_se", L.T("Sauvegarde"), "SE"), ("load_se", L.T("Chargement"), "SE"), ("battle_start_se", L.T("Début de combat"), "SE"), ("escape_se", L.T("Fuite"), "SE"), ("actor_collapse_se", L.T("Acteur vaincu"), "SE"), ("enemy_collapse_se", L.T("Ennemi vaincu"), "SE")
     ];
-    private static readonly (string Field, string Label)[] Words =
+    private static (string Field, string Label)[] Words =>
     [
-        ("gold", "Monnaie"), ("hp", "PV"), ("sp", "PM"), ("str", "Force"), ("dex", "Dextérité"), ("agi", "Agilité"), ("int", "Intelligence"), ("atk", "Attaque"), ("pdef", "Déf. physique"), ("mdef", "Déf. magique"),
-        ("weapon", "Arme"), ("armor1", "Bouclier"), ("armor2", "Casque"), ("armor3", "Armure"), ("armor4", "Accessoire"), ("attack", "Attaquer"), ("skill", "Compétence"), ("guard", "Défendre"), ("item", "Objet"), ("equip", "Équiper")
+        ("gold", L.T("Monnaie")), ("hp", L.T("PV")), ("sp", L.T("PM")), ("str", L.T("Force")), ("dex", L.T("Dextérité")), ("agi", L.T("Agilité")), ("int", L.T("Intelligence")), ("atk", L.T("Attaque")), ("pdef", L.T("Déf. physique")), ("mdef", L.T("Déf. magique")),
+        ("weapon", L.T("Arme")), ("armor1", L.T("Bouclier")), ("armor2", L.T("Casque")), ("armor3", L.T("Armure")), ("armor4", L.T("Accessoire")), ("attack", L.T("Attaquer")), ("skill", L.T("Compétence")), ("guard", L.T("Défendre")), ("item", L.T("Objet")), ("equip", L.T("Équiper"))
     ];
 
     public static UIElement Build(DatabaseWindow w)
@@ -56,11 +56,11 @@ public static class SystemForm
             for (var i = 0; i < party.Count; i++)
             {
                 var index = i;
-                var row = Form.Columns([1, 0], Form.Entry(Ref.At(party.Elements, i), c.Names.Actors, "acteur"), Form.Button("✕", () => { party.Elements.RemoveAt(index); ShowParty(); }, "Retirer"));
+                var row = Form.Columns([1, 0], Form.Entry(Ref.At(party.Elements, i), c.Names.Actors, L.T("acteur")), Form.Button("✕", () => { party.Elements.RemoveAt(index); ShowParty(); }, L.T("Retirer")));
                 row.Margin = new Thickness(0, 0, 0, 6);
                 members.Children.Add(row);
             }
-            if (party.Count < 4) members.Children.Add(Form.Button("Ajouter un acteur", () => { party.Elements.Add(new RubyFixnum(c.Names.Actors.Keys.Except(party.Elements.Select(p => p.AsInt())).DefaultIfEmpty(1).Min())); ShowParty(); }));
+            if (party.Count < 4) members.Children.Add(Form.Button(L.T("Ajouter un acteur"), () => { party.Elements.Add(new RubyFixnum(c.Names.Actors.Keys.Except(party.Elements.Select(p => p.AsInt())).DefaultIfEmpty(1).Min())); ShowParty(); }));
         }
         ShowParty();
 
@@ -83,7 +83,7 @@ public static class SystemForm
             ((ListBoxItem)elementList.SelectedItem).Content = $"{i:D3} : {elementName.Text}";
         };
         ShowElements(0);
-        var elementMaximum = Form.Button("Nombre maximum…", () =>
+        var elementMaximum = Form.Button(L.T("Nombre maximum…"), () =>
         {
             var prompt = new MaximumWindow(elements.Count - 1);
             if (!prompt.ShowFor(w)) return;
@@ -96,7 +96,7 @@ public static class SystemForm
         var words = system.Obj("words");
         var start = Form.Picker(() => $"{c.Names.Maps.GetValueOrDefault(system.Int("start_map_id"), "?")}  ({system.Int("start_x")}, {system.Int("start_y")})", owner =>
         {
-            var picker = new MapTilePickerWindow(c, system.Int("start_map_id"), system.Int("start_x"), system.Int("start_y"), title: "Position de départ du héros");
+            var picker = new MapTilePickerWindow(c, system.Int("start_map_id"), system.Int("start_x"), system.Int("start_y"), title: L.T("Position de départ du héros"));
             if (!picker.ShowFor(owner)) return;
             system.Set("start_map_id", picker.SelectedMapId);
             system.Set("start_x", picker.SelectedX);
@@ -104,12 +104,12 @@ public static class SystemForm
         });
         return Form.Stack(
             Form.Columns([1, 1, 1.5],
-                Form.Stack(Form.Group("Équipe de départ", members), Form.Group("Position de départ", start)),
-                Form.Group("Éléments", Form.Stack(elementList, elementName, elementMaximum)),
-                Form.Group("Graphismes du système", Form.Fields(2,
-                    Form.Field("Écran titre", Form.Asset(R("title_name"), c, "Titles", preview: 90)), Form.Field("Game Over", Form.Asset(R("gameover_name"), c, "Gameovers", preview: 90)),
-                    Form.Field("Habillage de fenêtre", Form.Asset(R("windowskin_name"), c, "Windowskins", preview: 90)), Form.Field("Transition de combat", Form.Asset(R("battle_transition"), c, "Transitions", preview: 90))))),
-            Form.Group("Musiques et sons du système", sounds),
-            words == null ? Form.Muted("Vocabulaire absent de System.rxdata.") : Form.Group("Vocabulaire", Form.Fields(5, Words.Select(word => (UIElement)Form.Field(word.Label, Form.TextInput(Ref.Of(words, word.Field)))).ToArray())));
+                Form.Stack(Form.Group(L.T("Équipe de départ"), members), Form.Group(L.T("Position de départ"), start)),
+                Form.Group(L.T("Éléments"), Form.Stack(elementList, elementName, elementMaximum)),
+                Form.Group(L.T("Graphismes du système"), Form.Fields(2,
+                    Form.Field(L.T("Écran titre"), Form.Asset(R("title_name"), c, "Titles", preview: 90)), Form.Field(L.T("Game Over"), Form.Asset(R("gameover_name"), c, "Gameovers", preview: 90)),
+                    Form.Field(L.T("Habillage de fenêtre"), Form.Asset(R("windowskin_name"), c, "Windowskins", preview: 90)), Form.Field(L.T("Transition de combat"), Form.Asset(R("battle_transition"), c, "Transitions", preview: 90))))),
+            Form.Group(L.T("Musiques et sons du système"), sounds),
+            words == null ? Form.Muted(L.T("Vocabulaire absent de System.rxdata.")) : Form.Group(L.T("Vocabulaire"), Form.Fields(5, Words.Select(word => (UIElement)Form.Field(word.Label, Form.TextInput(Ref.Of(words, word.Field)))).ToArray())));
     }
 }

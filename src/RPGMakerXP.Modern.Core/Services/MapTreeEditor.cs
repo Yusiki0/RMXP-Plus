@@ -8,7 +8,7 @@ public static class MapTreeEditor
 {
     private static string InfosPath(string root) => ProjectStaging.DataPath(root, "MapInfos.rxdata");
     private static RubyHash ReadInfos(string root) => ProjectStaging.Exists(InfosPath(root))
-        ? RubyMarshalReader.Read(ProjectStaging.Read(InfosPath(root))) as RubyHash ?? throw new InvalidDataException("MapInfos.rxdata : Hash attendu.")
+        ? RubyMarshalReader.Read(ProjectStaging.Read(InfosPath(root))) as RubyHash ?? throw new InvalidDataException(L.T("MapInfos.rxdata : Hash attendu."))
         : new RubyHash();
     private static void Write(string root, RubyHash infos) => ProjectStaging.Stage(InfosPath(root), RubyMarshalWriter.Write(infos));
 
@@ -19,7 +19,7 @@ public static class MapTreeEditor
         var used = infos.Entries.Select(e => e.Key.AsInt()).ToHashSet();
         for (var id = 1; id <= 999; id++)
             if (!used.Contains(id) && !ProjectStaging.Exists(EventMapEditor.MapPath(root, id))) return id;
-        throw new InvalidOperationException("Un projet RMXP ne peut pas contenir plus de 999 cartes.");
+        throw new InvalidOperationException(L.T("Un projet RMXP ne peut pas contenir plus de 999 cartes."));
     }
     private static int NextOrder(RubyHash infos) => infos.Entries.Select(e => e.Value.Int("order")).DefaultIfEmpty(0).Max() + 1;
 
@@ -41,7 +41,7 @@ public static class MapTreeEditor
     public static int Duplicate(string root, int sourceId, int parentId)
     {
         var infos = ReadInfos(root);
-        var source = infos[(long)sourceId] as RubyObject ?? throw new KeyNotFoundException($"Carte {sourceId:D3} introuvable.");
+        var source = infos[(long)sourceId] as RubyObject ?? throw new KeyNotFoundException(L.F($"Carte {sourceId:D3} introuvable."));
         var id = FreeId(root, infos);
         ProjectStaging.Stage(EventMapEditor.MapPath(root, id), ProjectStaging.Read(EventMapEditor.MapPath(root, sourceId)));
         infos.Entries.Add(new(new RubyFixnum(id), RpgFactory.MapInfo(source.Str("name"), parentId, NextOrder(infos))));
@@ -55,7 +55,7 @@ public static class MapTreeEditor
     private static void Change(string root, int mapId, Action<RubyObject> change)
     {
         var infos = ReadInfos(root);
-        change(infos[(long)mapId] as RubyObject ?? throw new KeyNotFoundException($"Carte {mapId:D3} introuvable."));
+        change(infos[(long)mapId] as RubyObject ?? throw new KeyNotFoundException(L.F($"Carte {mapId:D3} introuvable.")));
         Write(root, infos);
     }
 
@@ -64,8 +64,8 @@ public static class MapTreeEditor
     {
         var infos = ReadInfos(root);
         for (var p = newParentId; p != 0; p = infos[(long)p]?.Int("parent_id") ?? 0)
-            if (p == mapId) throw new InvalidOperationException("Une carte ne peut pas être placée dans l’une de ses sous-cartes.");
-        var info = infos[(long)mapId] as RubyObject ?? throw new KeyNotFoundException($"Carte {mapId:D3} introuvable.");
+            if (p == mapId) throw new InvalidOperationException(L.T("Une carte ne peut pas être placée dans l’une de ses sous-cartes."));
+        var info = infos[(long)mapId] as RubyObject ?? throw new KeyNotFoundException(L.F($"Carte {mapId:D3} introuvable."));
         info.Set("parent_id", newParentId);
         var siblings = Children(infos, newParentId).Where(id => id != mapId).ToList();
         var at = beforeId is { } before ? siblings.IndexOf(before) : -1;

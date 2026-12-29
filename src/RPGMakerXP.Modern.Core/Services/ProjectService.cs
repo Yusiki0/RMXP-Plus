@@ -10,11 +10,11 @@ public sealed class ProjectService
     public static RpgMakerProject LoadProject(string inputPath, string? explicitRtpPath = null)
     {
         if (string.IsNullOrWhiteSpace(inputPath))
-            throw new ArgumentException("Le chemin du projet ne peut pas être vide.", nameof(inputPath));
+            throw new ArgumentException(L.T("Le chemin du projet ne peut pas être vide."), nameof(inputPath));
 
         var rootPath = ResolveRootDirectory(inputPath);
         if (!Directory.Exists(rootPath))
-            throw new DirectoryNotFoundException($"Le dossier racine spécifié n'existe pas : {rootPath}");
+            throw new DirectoryNotFoundException(L.F($"Le dossier racine spécifié n'existe pas : {rootPath}"));
 
         var diagnostics = new List<string>();
         var missingAssets = new List<string>();
@@ -24,11 +24,11 @@ public sealed class ProjectService
         var dataDir = Path.Combine(rootPath, "Data");
 
         if (!File.Exists(rxprojPath))
-            diagnostics.Add("AVERTISSEMENT : 'Game.rxproj' est introuvable à la racine.");
+            diagnostics.Add(L.T("AVERTISSEMENT : 'Game.rxproj' est introuvable à la racine."));
         if (!File.Exists(iniPath))
-            diagnostics.Add("AVERTISSEMENT : 'Game.ini' est introuvable à la racine.");
+            diagnostics.Add(L.T("AVERTISSEMENT : 'Game.ini' est introuvable à la racine."));
         if (!Directory.Exists(dataDir))
-            diagnostics.Add("AVERTISSEMENT : Le dossier 'Data' est introuvable à la racine.");
+            diagnostics.Add(L.T("AVERTISSEMENT : Le dossier 'Data' est introuvable à la racine."));
 
         // Détection du nom du projet
         var projectName = Path.GetFileName(rootPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -59,11 +59,11 @@ public sealed class ProjectService
 
         if (!string.IsNullOrEmpty(rtpPath))
         {
-            diagnostics.Add($"RTP détecté : {rtpName} à '{rtpPath}'.");
+            diagnostics.Add(L.F($"RTP détecté : {rtpName} à '{rtpPath}'."));
         }
         else
         {
-            diagnostics.Add($"AVERTISSEMENT : RTP '{rtpName}' non résolu. Les ressources du projet local seront prioritaires.");
+            diagnostics.Add(L.F($"AVERTISSEMENT : RTP '{rtpName}' non résolu. Les ressources du projet local seront prioritaires."));
         }
 
         // Chargement de MapInfos.rxdata
@@ -75,16 +75,16 @@ public sealed class ProjectService
             {
                 var data = ProjectStaging.Read(mapInfosPath);
                 maps = RpgMakerDecoder.DecodeMapInfos(data);
-                diagnostics.Add($"{maps.Count} carte(s) répertoriée(s) dans MapInfos.rxdata.");
+                diagnostics.Add(L.F($"{maps.Count} carte(s) répertoriée(s) dans MapInfos.rxdata."));
             }
             catch (Exception ex)
             {
-                diagnostics.Add($"ERREUR lors de la lecture de MapInfos.rxdata : {ex.Message}");
+                diagnostics.Add(L.F($"ERREUR lors de la lecture de MapInfos.rxdata : {ex.Message}"));
             }
         }
         else
         {
-            diagnostics.Add("AVERTISSEMENT : 'Data/MapInfos.rxdata' est introuvable.");
+            diagnostics.Add(L.T("AVERTISSEMENT : 'Data/MapInfos.rxdata' est introuvable."));
         }
 
         // Chargement de Tilesets.rxdata
@@ -96,16 +96,16 @@ public sealed class ProjectService
             {
                 var data = ProjectStaging.Read(tilesetsPath);
                 tilesets = RpgMakerDecoder.DecodeTilesets(data);
-                diagnostics.Add($"{tilesets.Count} tileset(s) chargé(s) depuis Tilesets.rxdata.");
+                diagnostics.Add(L.F($"{tilesets.Count} tileset(s) chargé(s) depuis Tilesets.rxdata."));
             }
             catch (Exception ex)
             {
-                diagnostics.Add($"ERREUR lors de la lecture de Tilesets.rxdata : {ex.Message}");
+                diagnostics.Add(L.F($"ERREUR lors de la lecture de Tilesets.rxdata : {ex.Message}"));
             }
         }
         else
         {
-            diagnostics.Add("AVERTISSEMENT : 'Data/Tilesets.rxdata' est introuvable.");
+            diagnostics.Add(L.T("AVERTISSEMENT : 'Data/Tilesets.rxdata' est introuvable."));
         }
 
         ProjectDatabaseNames databaseNames;
@@ -120,12 +120,12 @@ public sealed class ProjectService
                 ReadOptional("Skills.rxdata"),
                 ReadOptional("States.rxdata"),
                 ReadOptional);
-            diagnostics.Add($"Noms de base chargés : {databaseNames.Switches.Count} interrupteur(s), {databaseNames.Variables.Count} variable(s), {databaseNames.Items.Count} objet(s).");
+            diagnostics.Add(L.F($"Noms de base chargés : {databaseNames.Switches.Count} interrupteur(s), {databaseNames.Variables.Count} variable(s), {databaseNames.Items.Count} objet(s)."));
         }
         catch (Exception ex)
         {
             databaseNames = new ProjectDatabaseNames();
-            diagnostics.Add($"AVERTISSEMENT : impossible de charger les noms de la base : {ex.Message}");
+            diagnostics.Add(L.F($"AVERTISSEMENT : impossible de charger les noms de la base : {ex.Message}"));
         }
 
         // Enrich database names with map titles from MapInfos for teleport / transfer selectors.
@@ -167,7 +167,7 @@ public sealed class ProjectService
         var mapPath = Path.Combine(projectRoot, "Data", mapFileName);
 
         if (!File.Exists(mapPath))
-            throw new FileNotFoundException($"Le fichier de carte est introuvable : {mapPath}", mapPath);
+            throw new FileNotFoundException(L.F($"Le fichier de carte est introuvable : {mapPath}"), mapPath);
 
         var data = File.ReadAllBytes(mapPath);
         return RpgMakerDecoder.DecodeMap(data, mapId, databaseNames);
@@ -188,7 +188,7 @@ public sealed class ProjectService
         if (pageEdit != null)
         {
             if (pageIndex is null or < 1)
-                throw new ArgumentOutOfRangeException(nameof(pageIndex), "L'index de page doit être supérieur ou égal à 1.");
+                throw new ArgumentOutOfRangeException(nameof(pageIndex), L.T("L'index de page doit être supérieur ou égal à 1."));
             edits[pageIndex.Value] = pageEdit;
         }
         if (pageEdits != null)
@@ -215,33 +215,33 @@ public sealed class ProjectService
         IReadOnlyDictionary<int, EventEdit> eventEdits)
     {
         if (eventEdits.Count == 0)
-            throw new ArgumentException("Au moins un événement modifié est nécessaire.", nameof(eventEdits));
+            throw new ArgumentException(L.T("Au moins un événement modifié est nécessaire."), nameof(eventEdits));
 
         var mapPath = Path.Combine(projectRoot, "Data", $"Map{mapId:D3}.rxdata");
         if (!File.Exists(mapPath))
-            throw new FileNotFoundException($"Le fichier de carte est introuvable : {mapPath}", mapPath);
+            throw new FileNotFoundException(L.F($"Le fichier de carte est introuvable : {mapPath}"), mapPath);
 
         var originalBytes = File.ReadAllBytes(mapPath);
         var root = RubyMarshalReader.Read(originalBytes) as RubyObject
-            ?? throw new InvalidOperationException($"Map{mapId:D3}.rxdata : un RPG::Map était attendu.");
+            ?? throw new InvalidOperationException(L.F($"Map{mapId:D3}.rxdata : un RPG::Map était attendu."));
         var map = RpgMakerDecoder.DecodeMap(originalBytes, mapId);
 
         if (root.GetInstanceVariable("events") is not RubyHash events)
-            throw new InvalidDataException($"Map{mapId:D3}.rxdata : la table des événements est absente ou invalide.");
+            throw new InvalidDataException(L.F($"Map{mapId:D3}.rxdata : la table des événements est absente ou invalide."));
 
         foreach (var (eventId, edit) in eventEdits)
         {
             if (edit.X < 0 || edit.X >= map.Width)
-                throw new ArgumentOutOfRangeException(nameof(eventEdits), $"X de l'événement EV{eventId:D3} doit être compris entre 0 et {map.Width - 1}.");
+                throw new ArgumentOutOfRangeException(nameof(eventEdits), L.F($"X de l'événement EV{eventId:D3} doit être compris entre 0 et {map.Width - 1}."));
             if (edit.Y < 0 || edit.Y >= map.Height)
-                throw new ArgumentOutOfRangeException(nameof(eventEdits), $"Y de l'événement EV{eventId:D3} doit être compris entre 0 et {map.Height - 1}.");
+                throw new ArgumentOutOfRangeException(nameof(eventEdits), L.F($"Y de l'événement EV{eventId:D3} doit être compris entre 0 et {map.Height - 1}."));
             if (events[(long)eventId] is not RubyObject eventObject)
-                throw new KeyNotFoundException($"L'événement EV{eventId:D3} est introuvable dans Map{mapId:D3}.");
+                throw new KeyNotFoundException(L.F($"L'événement EV{eventId:D3} est introuvable dans Map{mapId:D3}."));
 
             var oldName = eventObject.GetInstanceVariable<RubyString>("name")
-                ?? throw new InvalidOperationException($"Le nom de l'événement EV{eventId:D3} est absent ou invalide.");
+                ?? throw new InvalidOperationException(L.F($"Le nom de l'événement EV{eventId:D3} est absent ou invalide."));
             if (string.IsNullOrWhiteSpace(edit.Name) && oldName.Text != edit.Name)
-                throw new ArgumentException($"Le nom de l'événement EV{eventId:D3} ne peut pas être vide.", nameof(eventEdits));
+                throw new ArgumentException(L.F($"Le nom de l'événement EV{eventId:D3} ne peut pas être vide."), nameof(eventEdits));
 
             eventObject.InstanceVariables["@name"] = CreateEditedString(oldName, edit.Name);
             eventObject.InstanceVariables["@x"] = new RubyFixnum(edit.X);
@@ -257,14 +257,14 @@ public sealed class ProjectService
         {
             if (!verifiedMap.Events.TryGetValue(eventId, out var verifiedEvent) ||
                 verifiedEvent.Name != edit.Name || verifiedEvent.X != edit.X || verifiedEvent.Y != edit.Y)
-                throw new InvalidDataException($"La vérification après sérialisation a échoué pour l'événement EV{eventId:D3}.");
+                throw new InvalidDataException(L.F($"La vérification après sérialisation a échoué pour l'événement EV{eventId:D3}."));
 
             foreach (var (editedPageIndex, editedPage) in edit.PageEdits)
             {
                 if (verifiedEvent.Pages.Count < editedPageIndex ||
                     !PageMatches(verifiedEvent.Pages[editedPageIndex - 1], editedPage))
                 {
-                    throw new InvalidDataException($"La vérification après sérialisation a échoué pour la page {editedPageIndex} de l'événement EV{eventId:D3}.");
+                    throw new InvalidDataException(L.F($"La vérification après sérialisation a échoué pour la page {editedPageIndex} de l'événement EV{eventId:D3}."));
                 }
             }
         }
@@ -292,7 +292,7 @@ public sealed class ProjectService
             pageIndex > pages.Elements.Count ||
             pages.Elements[pageIndex - 1] is not RubyObject page)
         {
-            throw new KeyNotFoundException($"La page {pageIndex} de l'événement EV{eventId:D3} est introuvable dans Map{mapId:D3}.");
+            throw new KeyNotFoundException(L.F($"La page {pageIndex} de l'événement EV{eventId:D3} est introuvable dans Map{mapId:D3}."));
         }
 
         if (edit.Switch1Id < 0 || edit.Switch2Id < 0 || edit.VariableId < 0 ||
@@ -303,7 +303,7 @@ public sealed class ProjectService
             edit.MoveFrequency is < 0 or > 255 || edit.Trigger is < 0 or > 255 ||
             edit.Direction is < 0 or > 255 || edit.SelfSwitch.Length != 1)
         {
-            throw new ArgumentOutOfRangeException(nameof(edit), "Un ou plusieurs paramètres de page sont hors limites.");
+            throw new ArgumentOutOfRangeException(nameof(edit), L.T("Un ou plusieurs paramètres de page sont hors limites."));
         }
 
         SetBoolean(page, "condition", "switch1_valid", edit.Switch1Valid);
@@ -362,7 +362,7 @@ public sealed class ProjectService
             return page;
 
         return page.GetInstanceVariable<RubyObject>(nestedObjectName)
-            ?? throw new InvalidOperationException($"Le conteneur « {nestedObjectName} » de la page est absent ({propertyName}).");
+            ?? throw new InvalidOperationException(L.F($"Le conteneur « {nestedObjectName} » de la page est absent ({propertyName})."));
     }
 
     private static bool PageMatches(MapEventPage page, EventPageEdit edit) =>
@@ -423,6 +423,6 @@ public sealed class ProjectService
             catch { }
         }
 
-        return "RPGXP (version standard)";
+        return L.T("RPGXP (version standard)");
     }
 }

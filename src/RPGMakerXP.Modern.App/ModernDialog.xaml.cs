@@ -18,6 +18,8 @@ public partial class ModernDialog : Window
         DataContext = this;
         CaptionText.Text = caption;
         MessageText.Text = message;
+        // Windows 11 dessine lui-même le contour arrondi.
+        if (Environment.OSVersion.Version.Build >= 22000) Frame.BorderThickness = new Thickness();
         ConfigureIcon(image);
         ConfigureButtons(buttons);
         if (owner is not null)
@@ -70,17 +72,17 @@ public partial class ModernDialog : Window
                 AddButton("OK", MessageBoxResult.OK, true);
                 break;
             case MessageBoxButton.OKCancel:
-                AddButton("Annuler", MessageBoxResult.Cancel, false);
+                AddButton(L.T("Annuler"), MessageBoxResult.Cancel, false);
                 AddButton("OK", MessageBoxResult.OK, true);
                 break;
             case MessageBoxButton.YesNo:
-                AddButton("Non", MessageBoxResult.No, false);
-                AddButton("Oui", MessageBoxResult.Yes, true);
+                AddButton(L.T("Non"), MessageBoxResult.No, false);
+                AddButton(L.T("Oui"), MessageBoxResult.Yes, true);
                 break;
             case MessageBoxButton.YesNoCancel:
-                AddButton("Annuler", MessageBoxResult.Cancel, false);
-                AddButton("Non", MessageBoxResult.No, false);
-                AddButton("Oui", MessageBoxResult.Yes, true);
+                AddButton(L.T("Annuler"), MessageBoxResult.Cancel, false);
+                AddButton(L.T("Non"), MessageBoxResult.No, false);
+                AddButton(L.T("Oui"), MessageBoxResult.Yes, true);
                 break;
         }
     }
@@ -92,7 +94,7 @@ public partial class ModernDialog : Window
             Content = label,
             MinWidth = 84,
             Margin = new Thickness(8, 0, 0, 0),
-            Padding = new Thickness(14, 8, 14, 8),
+            Padding = new Thickness(14, 6, 14, 6),
             Style = (Style)FindResource(primary ? "PrimaryButtonStyle" : "GhostButtonStyle"),
             IsDefault = primary,
             IsCancel = result == MessageBoxResult.Cancel

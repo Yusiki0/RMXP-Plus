@@ -13,7 +13,7 @@ public static class MapTree
         tree.Items.Clear();
         var nodes = maps.ToDictionary(m => m.Id, m =>
         {
-            var id = new TextBlock { Text = m.Id.ToString("D3"), FontWeight = FontWeights.Normal, FontSize = 11, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            var id = new TextBlock { Text = m.Id.ToString("D3"), FontWeight = FontWeights.Normal, FontSize = 12, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             id.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
             var header = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent };
             header.Children.Add(id);

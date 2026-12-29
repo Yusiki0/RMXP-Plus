@@ -26,7 +26,7 @@ public static class ProjectStaging
     {
         lock (Gate)
             if (Pending.TryGetValue(Path.GetFullPath(path), out var bytes))
-                return bytes ?? throw new FileNotFoundException($"Le fichier « {Path.GetFileName(path)} » est marqué pour suppression.", path);
+                return bytes ?? throw new FileNotFoundException(L.F($"Le fichier « {Path.GetFileName(path)} » est marqué pour suppression."), path);
         return File.ReadAllBytes(path);
     }
 

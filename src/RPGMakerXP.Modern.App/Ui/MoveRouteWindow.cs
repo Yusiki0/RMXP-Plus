@@ -9,8 +9,8 @@ namespace RPGMakerXP.Modern.Ui;
 /// <summary>Itinéraire (RPG::MoveRoute) : déplacement personnalisé d'une page ou commande « Déplacement ».</summary>
 public sealed class MoveRouteWindow : EditorWindow
 {
-    private static readonly string[] Speeds = ["1 : Très lente", "2 : Lente", "3 : Modérée", "4 : Normale", "5 : Rapide", "6 : Très rapide"];
-    private static readonly string[] Frequencies = ["1 : Très basse", "2 : Basse", "3 : Modérée", "4 : Normale", "5 : Haute", "6 : Très haute"];
+    private static string[] Speeds => [L.T("1 : Très lente"), L.T("2 : Lente"), L.T("3 : Modérée"), L.T("4 : Normale"), L.T("5 : Rapide"), L.T("6 : Très rapide")];
+    private static string[] Frequencies => [L.T("1 : Très basse"), L.T("2 : Basse"), L.T("3 : Modérée"), L.T("4 : Normale"), L.T("5 : Haute"), L.T("6 : Très haute")];
     private static readonly HashSet<int> WithParameters = [14, 15, 27, 28, 29, 30, 41, 42, 43, 44, 45];
 
     private readonly EditorContext _context;
@@ -22,7 +22,7 @@ public sealed class MoveRouteWindow : EditorWindow
     public int Target => _target[0].AsInt();
 
     public MoveRouteWindow(EditorContext context, RubyObject? route, int? target = null)
-        : base("Itinéraire", "Les actions s'ajoutent avant la ligne choisie. Double-cliquez sur une étape pour la modifier.", 980, 720)
+        : base(L.T("Itinéraire"), L.T("Les actions s'ajoutent avant la ligne choisie. Double-cliquez sur une étape pour la modifier."), 980, 720)
     {
         _context = context;
         Route = route?.DeepClone() ?? RpgFactory.MoveRoute(repeat: target == null);
@@ -33,16 +33,16 @@ public sealed class MoveRouteWindow : EditorWindow
         var left = new DockPanel();
         if (target != null)
         {
-            var field = Form.Field("Cible", Form.Combo(Ref.At(_target.Elements, 0), CommandForms.Characters(context)));
+            var field = Form.Field(L.T("Cible"), Form.Combo(Ref.At(_target.Elements, 0), CommandForms.Characters(context)));
             field.Margin = new Thickness(0, 0, 0, 10);
             DockPanel.SetDock(field, Dock.Top);
             left.Children.Add(field);
         }
-        var options = Form.Stack(Form.Check("Répéter les actions", Ref.Of(Route, "repeat")), Form.Check("Ignorer les déplacements impossibles", Ref.Of(Route, "skippable")));
+        var options = Form.Stack(Form.Check(L.T("Répéter les actions"), Ref.Of(Route, "repeat")), Form.Check(L.T("Ignorer les déplacements impossibles"), Ref.Of(Route, "skippable")));
         options.Margin = new Thickness(0, 10, 0, 0);
         DockPanel.SetDock(options, Dock.Bottom);
         left.Children.Add(options);
-        var tools = Form.Line(Form.Button("▲", () => Move(-1), "Monter"), Form.Button("▼", () => Move(1), "Descendre"), Form.Button("Supprimer", Delete));
+        var tools = Form.Line(Form.Button("▲", () => Move(-1), L.T("Monter")), Form.Button("▼", () => Move(1), L.T("Descendre")), Form.Button(L.T("Supprimer"), Delete));
         tools.Margin = new Thickness(0, 8, 0, 0);
         DockPanel.SetDock(tools, Dock.Bottom);
         left.Children.Add(tools);
@@ -56,9 +56,9 @@ public sealed class MoveRouteWindow : EditorWindow
         };
 
         Body = Form.Columns([1.15, 1, 1, 1], left,
-            Actions("DÉPLACEMENT", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
-            Actions("DIRECTION ET VALEURS", [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]),
-            Actions("OPTIONS", [31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]));
+            Actions(L.T("DÉPLACEMENT"), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+            Actions(L.T("DIRECTION ET VALEURS"), [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]),
+            Actions(L.T("OPTIONS"), [31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]));
         Refresh(_commands.Count - 1);
     }
 
@@ -70,7 +70,7 @@ public sealed class MoveRouteWindow : EditorWindow
         {
             var button = new Button
             {
-                Content = new TextBlock { Text = CommandSummary.MoveCommandNames[code] + (WithParameters.Contains(code) ? "…" : ""), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11.5 },
+                Content = new TextBlock { Text = L.T(CommandSummary.MoveCommandNames[code]) + (WithParameters.Contains(code) ? "…" : ""), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 },
                 Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 3), HorizontalContentAlignment = HorizontalAlignment.Left
             };
             button.Click += (_, _) =>
@@ -122,15 +122,15 @@ public sealed class MoveRouteWindow : EditorWindow
         }
         UIElement body = code switch
         {
-            14 => Form.Fields(2, Form.Field("Cases vers la droite (X)", Form.Number(Ref.At(p, 0), -100, 100)), Form.Field("Cases vers le bas (Y)", Form.Number(Ref.At(p, 1), -100, 100))),
-            15 => Form.Field("Durée en frames (20 = 1 seconde)", Form.Number(Ref.At(p, 0), 1, 999)),
-            29 => Form.Field("Vitesse", Form.Combo(Ref.At(p, 0), Speeds, first: 1)),
-            30 => Form.Field("Fréquence", Form.Combo(Ref.At(p, 0), Frequencies, first: 1)),
-            42 => Form.Field("Opacité", Form.Number(Ref.At(p, 0), 0, 255)),
-            43 => Form.Field("Mode de fusion", Form.Combo(Ref.At(p, 0), CommandSummary.BlendTypes)),
-            _ => Form.Field("Script Ruby", new CodeField(Ref.At(p, 0)) { Height = 180 })
+            14 => Form.Fields(2, Form.Field(L.T("Cases vers la droite (X)"), Form.Number(Ref.At(p, 0), -100, 100)), Form.Field(L.T("Cases vers le bas (Y)"), Form.Number(Ref.At(p, 1), -100, 100))),
+            15 => Form.Field(L.T("Durée en frames (20 = 1 seconde)"), Form.Number(Ref.At(p, 0), 1, 999)),
+            29 => Form.Field(L.T("Vitesse"), Form.Combo(Ref.At(p, 0), Speeds, first: 1)),
+            30 => Form.Field(L.T("Fréquence"), Form.Combo(Ref.At(p, 0), Frequencies, first: 1)),
+            42 => Form.Field(L.T("Opacité"), Form.Number(Ref.At(p, 0), 0, 255)),
+            43 => Form.Field(L.T("Mode de fusion"), Form.Combo(Ref.At(p, 0), CommandSummary.BlendTypes)),
+            _ => Form.Field(L.T("Script Ruby"), new CodeField(Ref.At(p, 0)) { Height = 180 })
         };
-        return new ContentWindow(CommandSummary.MoveCommandNames[code], body, code == 45 ? 620 : 420, code == 45 ? 380 : 220).ShowFor(this) ? command : null;
+        return new ContentWindow(L.T(CommandSummary.MoveCommandNames[code]), body, code == 45 ? 620 : 420, code == 45 ? 380 : 220).ShowFor(this) ? command : null;
     }
 
     private void EditSelected()
@@ -166,7 +166,7 @@ public sealed class MoveRouteWindow : EditorWindow
             var end = EventCommandList.Code(command) == 0;
             _list.Items.Add(new ListBoxItem
             {
-                Content = end ? Form.Muted("Fin de l'itinéraire") : new TextBlock { Text = CommandSummary.DescribeMove(command, _context.Names), TextTrimming = TextTrimming.CharacterEllipsis },
+                Content = end ? Form.Muted(L.T("Fin de l'itinéraire")) : new TextBlock { Text = CommandSummary.DescribeMove(command, _context.Names), TextTrimming = TextTrimming.CharacterEllipsis },
                 Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0)
             });
         }
@@ -181,7 +181,7 @@ public sealed class MoveRouteWindow : EditorWindow
 public sealed class ContentWindow : EditorWindow
 {
     private readonly Func<bool>? _accept;
-    public ContentWindow(string title, UIElement body, double width, double height, string? hint = null, Func<bool>? accept = null, bool showCancel = true) : base(title, hint, width, height, accept: showCancel ? "Valider" : "Fermer", showCancel: showCancel)
+    public ContentWindow(string title, UIElement body, double width, double height, string? hint = null, Func<bool>? accept = null, bool showCancel = true) : base(title, hint, width, height, accept: showCancel ? L.T("Valider") : L.T("Fermer"), showCancel: showCancel)
     {
         _accept = accept;
         Body = body;

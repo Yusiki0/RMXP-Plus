@@ -28,10 +28,10 @@ public sealed class ProjectDatabaseNames
     /// <summary>Map IDs to display names from MapInfos.rxdata.</summary>
     public Names Maps { get; init; } = None;
 
-    public string FormatSwitch(int id) => Format(Switches, id, "Interrupteur");
-    public string FormatVariable(int id) => Format(Variables, id, "Variable");
-    public string FormatItem(int id) => Format(Items, id, "Objet");
-    public string FormatMap(int id) => Format(Maps, id, "Carte");
+    public string FormatSwitch(int id) => Format(Switches, id, L.T("Interrupteur"));
+    public string FormatVariable(int id) => Format(Variables, id, L.T("Variable"));
+    public string FormatItem(int id) => Format(Items, id, L.T("Objet"));
+    public string FormatMap(int id) => Format(Maps, id, L.T("Carte"));
     public static string Format(Names source, int id, string kind) =>
         source.TryGetValue(id, out var name) && !string.IsNullOrWhiteSpace(name)
             ? $"{name} (#{id})" : $"{kind} #{id}";

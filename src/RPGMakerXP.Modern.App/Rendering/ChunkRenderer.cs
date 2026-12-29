@@ -7,7 +7,7 @@ namespace RPGMakerXP.Modern.Rendering;
 
 public readonly record struct ChunkKey(int Level, int X, int Y);
 
-/// <summary>Couches à composer : <c>ActiveLayer</c> vaut -1 en mode événements (aucune couche isolée).</summary>
+/// <summary>Couches à composer : <c>ActiveLayer</c> vaut 3 en mode événements, au-dessus des trois couches de tuiles.</summary>
 public readonly record struct LayerView(int ActiveLayer, bool CurrentAndBelow, bool DimOthers);
 
 /// <summary>
@@ -129,7 +129,7 @@ public sealed class ChunkRenderer
         for (var z = 0; z < Math.Min(3, table.ZSize); z++)
         {
             var opacity = 256;
-            if (view.ActiveLayer >= 0 && z > view.ActiveLayer)
+            if (z > view.ActiveLayer)
             {
                 if (view.CurrentAndBelow) break;
                 if (view.DimOthers) opacity = 90;
@@ -143,6 +143,8 @@ public sealed class ChunkRenderer
                     atlas.Blend(TileAtlas.IndexOf(data[index]), key.Level, buffer, ChunkPixels, offset, opacity);
             }
         }
+        // En mode événements, toutes les tuiles sont « les autres couches ».
+        if (view.DimOthers && view.ActiveLayer >= table.ZSize) TileAtlas.Darken(buffer);
         var image = BitmapSource.Create(ChunkPixels, ChunkPixels, 96, 96, PixelFormats.Pbgra32, null, buffer, ChunkPixels * 4);
         image.Freeze();
         return image;

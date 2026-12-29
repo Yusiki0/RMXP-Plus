@@ -53,7 +53,7 @@ public sealed class TileAtlas
         var problems = new List<string>();
         var sheet = ImageStore.TryLoad(tilesetPath);
         if (sheet == null && !string.IsNullOrWhiteSpace(tileset?.TilesetName))
-            problems.Add(tilesetPath == null ? $"Tileset introuvable : {tileset.TilesetName}" : $"Échec de lecture de l'image de tileset : {tileset.TilesetName}");
+            problems.Add(tilesetPath == null ? L.F($"Tileset introuvable : {tileset.TilesetName}") : L.F($"Échec de lecture de l'image de tileset : {tileset.TilesetName}"));
         var sheetTiles = sheet == null ? 0 : sheet.PixelHeight / 32 * 8;
         TileCount = AutotileTiles + sheetTiles;
         var full = _pixels[0] = new int[TileCount * 1024];
@@ -75,7 +75,7 @@ public sealed class TileAtlas
             var image = ImageStore.TryLoad(autotilePaths[slot]);
             if (image == null || image.PixelWidth < 32 || image.PixelHeight < 32)
             {
-                problems.Add(autotilePaths[slot] == null ? $"Autotile introuvable : {name}" : $"Échec de lecture de l'autotile : {name}");
+                problems.Add(autotilePaths[slot] == null ? L.F($"Autotile introuvable : {name}") : L.F($"Échec de lecture de l'autotile : {name}"));
                 continue;
             }
             var source = Premultiplied(image, out var width);

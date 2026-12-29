@@ -26,7 +26,7 @@ public sealed class MaterialManagerWindow : EditorWindow
 
     private sealed record Entry(string Name, string Path, bool IsProject);
 
-    public MaterialManagerWindow(string root, string? rtpPath) : base("Gestionnaire de ressources", "● fichier du projet   ○ fichier du RTP. Une ressource du projet remplace celle du RTP qui porte le même nom.", 1080, 720, accept: "Fermer", showCancel: false)
+    public MaterialManagerWindow(string root, string? rtpPath) : base(L.T("Gestionnaire de ressources"), L.T("● fichier du projet   ○ fichier du RTP. Une ressource du projet remplace celle du RTP qui porte le même nom."), 1080, 720, accept: L.T("Fermer"), showCancel: false)
     {
         (_root, _rtpPath) = (root, rtpPath);
         _resolver = new AssetResolver(root, rtpPath);
@@ -35,10 +35,10 @@ public sealed class MaterialManagerWindow : EditorWindow
         VirtualizingPanel.SetIsVirtualizing(_files, true);
         RenderOptions.SetBitmapScalingMode(_preview, BitmapScalingMode.HighQuality);
 
-        var import = Form.Button("Importer…", Import);
-        _export = Form.Button("Exporter…", Export);
-        _delete = Form.Button("Supprimer", Delete, "Les fichiers supprimés vont dans la corbeille");
-        _play = Form.Button("▶ Écouter", Listen);
+        var import = Form.Button(L.T("Importer…"), Import);
+        _export = Form.Button(L.T("Exporter…"), Export);
+        _delete = Form.Button(L.T("Supprimer"), Delete, L.T("Les fichiers supprimés vont dans la corbeille"));
+        _play = Form.Button(L.T("▶ Écouter"), Listen);
         var tools = Form.Line(import, _export, _delete, _play);
         tools.Margin = new Thickness(0, 10, 0, 0);
         var frame = new Border { Background = Form.Checkerboard, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8), Child = _preview };
@@ -80,9 +80,9 @@ public sealed class MaterialManagerWindow : EditorWindow
         _preview.Source = !audio && selection.Length == 1 ? ImageStore.TryLoad(selection[0].Path) : null;
         _details.Text = selection.Length switch
         {
-            0 => "Ce dossier est vide.",
-            1 => $"{Path.GetFileName(selection[0].Path)} — {new FileInfo(selection[0].Path).Length / 1024.0:N0} Ko{(_preview.Source is BitmapSource b ? $" — {b.PixelWidth} × {b.PixelHeight}" : "")}",
-            var n => $"{n} fichiers"
+            0 => L.T("Ce dossier est vide."),
+            1 => L.F($"{Path.GetFileName(selection[0].Path)} — {new FileInfo(selection[0].Path).Length / 1024.0:N0} Ko{(_preview.Source is BitmapSource b ? $" — {b.PixelWidth} × {b.PixelHeight}" : "")}"),
+            var n => L.F($"{n} fichiers")
         };
     }
 
@@ -98,7 +98,7 @@ public sealed class MaterialManagerWindow : EditorWindow
     private void Import()
     {
         var (category, folder) = Current;
-        var dialog = new OpenFileDialog { Title = $"Importer dans {category}\\{folder}", Multiselect = true, Filter = category == "Audio" ? "Sons (*.ogg;*.mp3;*.wav;*.mid;*.wma)|*.ogg;*.mp3;*.wav;*.mid;*.midi;*.wma" : "Images (*.png;*.jpg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp" };
+        var dialog = new OpenFileDialog { Title = L.F($"Importer dans {category}\\{folder}"), Multiselect = true, Filter = category == "Audio" ? L.T("Sons (*.ogg;*.mp3;*.wav;*.mid;*.wma)|*.ogg;*.mp3;*.wav;*.mid;*.midi;*.wma") : L.T("Images (*.png;*.jpg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp") };
         if (dialog.ShowDialog(this) != true) return;
         var directory = Path.Combine(_root, category, folder);
         string? last = null;
@@ -117,7 +117,7 @@ public sealed class MaterialManagerWindow : EditorWindow
                     if (converted != null) target = Path.ChangeExtension(target, ".png");
                 }
                 if (Path.GetFullPath(target).Equals(Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase) && converted == null) continue;
-                if (File.Exists(target) && ModernDialog.Show(this, $"« {Path.GetFileName(target)} » existe déjà dans le projet. Le remplacer ?", Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) continue;
+                if (File.Exists(target) && ModernDialog.Show(this, L.F($"« {Path.GetFileName(target)} » existe déjà dans le projet. Le remplacer ?"), Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) continue;
                 if (converted == null) File.Copy(file, target, true);
                 else
                 {
@@ -130,14 +130,14 @@ public sealed class MaterialManagerWindow : EditorWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            ModernDialog.Show(this, $"L'importation a échoué :\n{ex.Message}", Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            ModernDialog.Show(this, L.F($"L'importation a échoué :\n{ex.Message}"), Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         if (last != null) Reload(last);
     }
 
     private void Export()
     {
-        var dialog = new OpenFolderDialog { Title = "Dossier de destination" };
+        var dialog = new OpenFolderDialog { Title = L.T("Dossier de destination") };
         if (Selection.Length == 0 || dialog.ShowDialog(this) != true) return;
         try
         {
@@ -148,19 +148,19 @@ public sealed class MaterialManagerWindow : EditorWindow
                 if (File.Exists(target)) { skipped++; continue; }
                 File.Copy(entry.Path, target);
             }
-            _details.Text = $"{Selection.Length - skipped} fichier(s) exporté(s){(skipped > 0 ? $", {skipped} déjà présent(s) et laissé(s) intact(s)" : "")}.";
+            _details.Text = L.F($"{Selection.Length - skipped} fichier(s) exporté(s){(skipped > 0 ? L.F($", {skipped} déjà présent(s) et laissé(s) intact(s)") : "")}.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ModernDialog.Show(this, $"L'exportation a échoué :\n{ex.Message}", Title, MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ModernDialog.Show(this, L.F($"L'exportation a échoué :\n{ex.Message}"), Title, MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private void Delete()
     {
         var files = Selection.Where(e => e.IsProject).ToArray();
         if (files.Length == 0) return;
-        var what = files.Length == 1 ? $"« {files[0].Name} »" : $"{files.Length} fichiers";
-        if (ModernDialog.Show(this, $"Retirer {what} du projet ? Les cartes et la base qui l'utilisent ne le trouveront plus.\n\nLe fichier part dans la corbeille de Windows.", Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        var what = files.Length == 1 ? $"« {files[0].Name} »" : L.F($"{files.Length} fichiers");
+        if (ModernDialog.Show(this, L.F($"Retirer {what} du projet ? Les cartes et la base qui l'utilisent ne le trouveront plus.\n\nLe fichier part dans la corbeille de Windows."), Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         foreach (var file in files)
-            if (!RecycleBin.Send(file.Path)) { ModernDialog.Show(this, $"« {file.Name} » n'a pas pu être placé dans la corbeille ; il est conservé.", Title, MessageBoxButton.OK, MessageBoxImage.Warning); break; }
+            if (!RecycleBin.Send(file.Path)) { ModernDialog.Show(this, L.F($"« {file.Name} » n'a pas pu être placé dans la corbeille ; il est conservé."), Title, MessageBoxButton.OK, MessageBoxImage.Warning); break; }
         Reload(null);
     }
 
@@ -200,9 +200,9 @@ public sealed class ImportImageWindow : EditorWindow
     /// <summary>Image convertie, ou null si le fichier d'origine convient tel quel.</summary>
     public BitmapSource? Result { get; private set; }
 
-    public ImportImageWindow(string path) : base("Importer une image", $"{Path.GetFileName(path)} — clic gauche : couleur transparente · clic droit : couleur semi-transparente · aucun clic : importer telle quelle.", 760, 620, accept: "Importer")
+    public ImportImageWindow(string path) : base(L.T("Importer une image"), L.F($"{Path.GetFileName(path)} — clic gauche : couleur transparente · clic droit : couleur semi-transparente · aucun clic : importer telle quelle."), 760, 620, accept: L.T("Importer"))
     {
-        var source = ImageStore.TryLoad(path) ?? throw new NotSupportedException($"« {Path.GetFileName(path)} » n'est pas une image lisible.");
+        var source = ImageStore.TryLoad(path) ?? throw new NotSupportedException(L.F($"« {Path.GetFileName(path)} » n'est pas une image lisible."));
         (_width, _height) = (source.PixelWidth, source.PixelHeight);
         _pixels = new int[_width * _height];
         source.CopyPixels(_pixels, _width * 4, 0);
@@ -213,7 +213,7 @@ public sealed class ImportImageWindow : EditorWindow
         _image.MouseRightButtonDown += (_, e) => { _translucent = At(e.GetPosition(_image)); Refresh(); };
         var scroll = new ScrollViewer { Content = _image, Background = Form.Checkerboard, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var bar = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var reset = Form.Button("Réinitialiser", () => { _transparent = _translucent = null; Refresh(); });
+        var reset = Form.Button(L.T("Réinitialiser"), () => { _transparent = _translucent = null; Refresh(); });
         DockPanel.SetDock(reset, Dock.Right);
         bar.Children.Add(reset);
         bar.Children.Add(_status);
@@ -237,8 +237,8 @@ public sealed class ImportImageWindow : EditorWindow
         bitmap.Freeze();
         _image.Source = bitmap;
         Result = _transparent == null && _translucent == null ? null : bitmap;
-        _status.Text = $"{_width} × {_height} · transparente : {Name(_transparent)} · semi-transparente : {Name(_translucent)}";
-        static string Name(int? color) => color is { } c ? $"#{c & 0xFFFFFF:X6}" : "aucune";
+        _status.Text = L.F($"{_width} × {_height} · transparente : {Name(_transparent)} · semi-transparente : {Name(_translucent)}");
+        static string Name(int? color) => color is { } c ? $"#{c & 0xFFFFFF:X6}" : L.T("aucune");
     }
     protected override bool Accept() => true;
 }

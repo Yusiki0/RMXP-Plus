@@ -6,148 +6,103 @@ namespace RPGMakerXP.Modern;
 
 public partial class App : Application
 {
-    private static readonly string[] ThemeColors =
+    /// <summary>Nuances « ThemeColorXXXXXX » : valeur en mode sombre, puis en mode clair. Les fonds et les bordures sont des gris neutres.</summary>
+    private static readonly Dictionary<string, (string Dark, string Light)> ThemeColors = new()
+    {
+        ["E6EDF5"] = ("F2F2F2", "1E1E1E"),
+        ["FFFFFF"] = ("FFFFFF", "FFFFFF"),
+        ["E2EAF3"] = ("F2F2F2", "1E1E1E"),
+        ["F0F4F9"] = ("F7F7F7", "1E1E1E"),
+        ["D5DFEB"] = ("E6E6E6", "2C2C2C"),
+        ["DDE6F0"] = ("E6E6E6", "2C2C2C"),
+        ["E2E8F0"] = ("E6E6E6", "2C2C2C"),
+        ["F4F8FC"] = ("FFFFFF", "FFFFFF"),
+        ["C5D0DE"] = ("CFCFCF", "3D3D3D"),
+        ["C7D2E0"] = ("CFCFCF", "3D3D3D"),
+        ["CAD5DF"] = ("DADADA", "333333"),
+        ["CBD5E1"] = ("CFCFCF", "3D3D3D"),
+        ["AAB7C7"] = ("B3B3B3", "595959"),
+        ["AAB7BF"] = ("B3B3B3", "595959"),
+        ["A7B5C7"] = ("B3B3B3", "595959"),
+        ["A5B2C2"] = ("B3B3B3", "595959"),
+        ["91A0B4"] = ("A8A8A8", "666666"),
+        ["8292A7"] = ("A8A8A8", "666666"),
+        ["788791"] = ("A8A8A8", "666666"),
+        ["65758A"] = ("8F8F8F", "757575"),
+        ["10151E"] = ("1E1E1E", "F5F5F5"),
+        ["0D1219"] = ("191919", "E9E9E9"),
+        ["0A0E14"] = ("191919", "F5F5F5"),
+        ["171E29"] = ("262626", "FFFFFF"),
+        ["121923"] = ("262626", "FFFFFF"),
+        ["141B25"] = ("262626", "FFFFFF"),
+        ["202B39"] = ("333333", "F0F0F0"),
+        ["202A37"] = ("333333", "F0F0F0"),
+        ["222D3B"] = ("363636", "F0F0F0"),
+        ["222D3D"] = ("4A4A4A", "D4D4D4"),
+        ["17212D"] = ("2B2B2B", "F5F5F5"),
+        ["2B394A"] = ("404040", "E6E6E6"),
+        ["2B3747"] = ("383838", "E4E4E4"),
+        ["344255"] = ("404040", "DCDCDC"),
+        ["3E526C"] = ("5C5C5C", "BDBDBD"),
+        ["34465C"] = ("444444", "DEDEDE"),
+        ["526B88"] = ("666666", "B3B3B3"),
+        ["536277"] = ("525252", "C4C4C4"),
+        ["8293AA"] = ("757575", "9E9E9E"),
+        ["17395D"] = ("24405E", "E0EFFE"),
+        ["29435F"] = ("2C4E72", "D2E7FD"),
+        ["1768C4"] = ("0B72CF", "0B72CF"),
+        ["2379D8"] = ("1B82DF", "0A65B8"),
+        ["378CE8"] = ("1B82DF", "0B72CF"),
+        ["347DC5"] = ("4DA3FF", "0B6BC4"),
+        ["4EA1FF"] = ("4DA3FF", "0B6BC4"),
+        ["5A91C5"] = ("4DA3FF", "0B6BC4"),
+        ["72B7FF"] = ("72B7FF", "0B6BC4"),
+        ["73B4FF"] = ("73B4FF", "0B6BC4"),
+        ["83BFFF"] = ("83BFFF", "0B6BC4"),
+        ["82AAFF"] = ("82AAFF", "2467B2"),
+        ["93C5FD"] = ("93C5FD", "2467B2"),
+        ["7DD3FC"] = ("7DD3FC", "0077A8"),
+        ["D9A95D"] = ("E0B068", "8A5A00"),
+        ["FDE047"] = ("F0D264", "856000"),
+        ["60B98A"] = ("71C69A", "14794A"),
+        ["71C69A"] = ("71C69A", "14794A"),
+        ["86EFAC"] = ("86EFAC", "14794A"),
+        ["FCA5A5"] = ("FCA5A5", "B42318"),
+        ["F472B6"] = ("F48DC2", "B81F60"),
+        ["D8B4FE"] = ("D3B3FB", "7040A8"),
+    };
+
+    private static readonly (string Key, string Dark, string Light)[] ThemeBrushes =
     [
-        "E6EDF5", "171E29", "10151E", "FFFFFF", "121923", "8292A7", "E2EAF3",
-        "1D2633", "2B3747", "29435F", "4EA1FF", "202B39", "2379D8", "378CE8",
-        "73B4FF", "0D1219", "65758A", "1D3557", "8B9AAF", "C5D0DE", "1768C4",
-        "17395D", "F0F4F9", "3A485B", "91A0B4", "AAB7C7", "CAD5DF", "3E526C",
-        "131A24", "526B88", "344255", "788791", "A7B5C7", "72B7FF", "141B25",
-        "347DC5", "D9A95D", "5A91C5", "F4F8FC", "AAB7BF", "77879C", "71C69A",
-        "A5B2C2", "354254", "DDE6F0", "60B98A", "D5DFEB", "83BFFF", "C7D2E0",
-        "2E3B4E", "1F2A38", "222D3D", "E2E8F0", "1B2430", "253243", "17212D",
-        "2B394A", "222D3B", "0A0E14", "8293AA", "536277", "8793A2", "86EFAC",
-        "F472B6", "202A37", "34465C", "F1F5F9", "D8B4FE", "7DD3FC", "CBD5E1",
-        "FCA5A5", "93C5FD", "FDE047", "080B10", "D9E2EC", "344154", "98A7BA",
-        "3A4B61", "283548", "202B3A", "18212D", "DDE7F3", "82AAFF"
+        ("WindowBrush", "1E1E1E", "F5F5F5"),
+        ("PanelBrush", "262626", "FFFFFF"),
+        ("PanelRaisedBrush", "2E2E2E", "FFFFFF"),
+        ("PanelInsetBrush", "202020", "FAFAFA"),
+        ("FieldBrush", "333333", "F2F2F2"),
+        ("FieldBorderBrush", "3D3D3D", "E0E0E0"),
+        ("ControlBorderBrush", "6E6E6E", "A3A3A3"),
+        ("BorderBrush", "383838", "E4E4E4"),
+        ("TextBrush", "F2F2F2", "1E1E1E"),
+        ("MutedBrush", "A8A8A8", "666666"),
+        ("AccentBrush", "4DA3FF", "0B6BC4"),
+        ("PrimaryBrush", "0B72CF", "0B72CF"),
+        ("PrimaryHoverBrush", "1B82DF", "0A65B8"),
+        ("SelectionBrush", "24405E", "E0EFFE"),
+        ("HoverBrush", "333333", "F0F0F0"),
+        ("ContextMenuHoverBrush", "3D3D3D", "F0F0F0")
     ];
-
-    private static readonly IReadOnlyDictionary<string, string> LightThemeOverrides =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["E6EDF5"] = "202B3A",
-            ["171E29"] = "F8FAFC",
-            ["10151E"] = "F1F3F6",
-            ["121923"] = "F3F5F8",
-            ["8292A7"] = "65748A",
-            ["E2EAF3"] = "263548",
-            ["1D2633"] = "E9EDF2",
-            ["2B3747"] = "D7DFE9",
-            ["29435F"] = "D9EAFB",
-            ["4EA1FF"] = "2467B2",
-            ["202B39"] = "E9EEF4",
-            ["2379D8"] = "1C66B5",
-            ["378CE8"] = "2467B2",
-            ["73B4FF"] = "4B8ED0",
-            ["0D1219"] = "ECEFF3",
-            ["65758A"] = "748196",
-            ["1D3557"] = "DCEBFA",
-            ["8B9AAF"] = "65748A",
-            ["C5D0DE"] = "334155",
-            ["17395D"] = "DCEBFA",
-            ["F0F4F9"] = "1C2736",
-            ["3A485B"] = "C7D0DC",
-            ["91A0B4"] = "65748A",
-            ["AAB7C7"] = "46566B",
-            ["CAD5DF"] = "3B4A5E",
-            ["3E526C"] = "A3B3C7",
-            ["131A24"] = "F5F6F8",
-            ["526B88"] = "7186A0",
-            ["344255"] = "B9C5D3",
-            ["788791"] = "667788",
-            ["A7B5C7"] = "53657B",
-            ["72B7FF"] = "2467B2",
-            ["141B25"] = "F4F6FA",
-            ["347DC5"] = "2467B2",
-            ["D9A95D"] = "946200",
-            ["5A91C5"] = "4B8ED0",
-            ["F4F8FC"] = "263548",
-            ["AAB7BF"] = "53657B",
-            ["77879C"] = "65748A",
-            ["71C69A"] = "16834B",
-            ["A5B2C2"] = "53657B",
-            ["354254"] = "B9C5D3",
-            ["DDE6F0"] = "263548",
-            ["60B98A"] = "16834B",
-            ["D5DFEB"] = "263548",
-            ["83BFFF"] = "2467B2",
-            ["C7D2E0"] = "334155",
-            ["2E3B4E"] = "B9C5D3",
-            ["1F2A38"] = "D7DFE9",
-            ["222D3D"] = "B9C5D3",
-            ["E2E8F0"] = "263548",
-            ["1B2430"] = "F1F4F8",
-            ["253243"] = "B9C5D3",
-            ["17212D"] = "DDE5EE",
-            ["2B394A"] = "DCE3EB",
-            ["222D3B"] = "E4E8ED",
-            ["0A0E14"] = "0F1720",
-            ["8293AA"] = "65748A",
-            ["536277"] = "B9C5D3",
-            ["8793A2"] = "6B778A",
-            ["86EFAC"] = "16834B",
-            ["F472B6"] = "C22568",
-            ["202A37"] = "E8EEF5",
-            ["34465C"] = "C3CEDB",
-            ["F1F5F9"] = "202B3A",
-            ["D8B4FE"] = "7040A8",
-            ["7DD3FC"] = "0077A8",
-            ["CBD5E1"] = "E2E8F0",
-            ["FCA5A5"] = "B42318",
-            ["93C5FD"] = "2467B2",
-            ["FDE047"] = "946200",
-            ["080B10"] = "F1F3F6",
-            ["D9E2EC"] = "263548",
-            ["344154"] = "B9C5D3",
-            ["98A7BA"] = "65748A",
-            ["3A4B61"] = "C7D0DC",
-            ["283548"] = "D7DFE9",
-            ["202B3A"] = "DDE3EA",
-            ["18212D"] = "E8ECF1",
-            ["DDE7F3"] = "263548",
-            ["82AAFF"] = "2467B2"
-        };
-
-    private static readonly IReadOnlyDictionary<string, string> DarkThemeOverrides =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["171E29"] = "0D1420",
-            ["10151E"] = "070B12",
-            ["121923"] = "090F19",
-            ["1D2633"] = "111B29",
-            ["2B3747"] = "1C2939",
-            ["29435F"] = "182A40",
-            ["202B39"] = "111C2A",
-            ["0D1219"] = "060B13",
-            ["1D3557"] = "142A45",
-            ["17395D"] = "142A45",
-            ["3A485B"] = "26364A",
-            ["3E526C"] = "263A52",
-            ["131A24"] = "0A111C",
-            ["526B88"] = "344B68",
-            ["344255"] = "202F43",
-            ["354254"] = "202F43",
-            ["2E3B4E"] = "1B293A",
-            ["1F2A38"] = "101A28",
-            ["222D3D"] = "111C2A",
-            ["1B2430"] = "0D1622",
-            ["253243"] = "142235",
-            ["17212D"] = "0C1521",
-            ["2B394A"] = "19283A",
-            ["222D3B"] = "111D2B",
-            ["0A0E14"] = "050910",
-            ["080B10"] = "04070D",
-            ["202A37"] = "111C2A",
-            ["34465C"] = "1D2D41",
-            ["283548"] = "172538",
-            ["18212D"] = "0C1521"
-        };
 
     public bool IsDarkTheme { get; private set; } = true;
 
     public App()
     {
         InitializeComponent();
+        // La barre de titre de chaque fenêtre suit le thème de l'éditeur.
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) => Services.WindowFrame.Apply((Window)sender, IsDarkTheme)));
+        // Les menus de Windows et les messages de .NET suivent aussi la langue choisie.
+        var system = L.SystemLanguage;
+        L.Changed += () => CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo(L.Language);
+        L.Use(Services.UserSettings.Current.Language ?? system);
         ApplyTheme(Services.UserSettings.Current.IsDark);
     }
 
@@ -160,34 +115,18 @@ public partial class App : Application
     public void ApplyTheme(bool isDark)
     {
         IsDarkTheme = isDark;
-        foreach (var hex in ThemeColors)
-        {
-            var colorHex = isDark
-                ? DarkThemeOverrides.GetValueOrDefault(hex, hex)
-                : LightThemeOverrides.GetValueOrDefault(hex, hex);
-            Resources[$"ThemeColor{hex}"] = new SolidColorBrush(ParseColor(colorHex));
-        }
+        foreach (var (key, color) in ThemeColors) SetBrush($"ThemeColor{key}", isDark ? color.Dark : color.Light);
+        foreach (var (key, dark, light) in ThemeBrushes) SetBrush(key, isDark ? dark : light);
 
-        SetBrush("WindowBrush", isDark ? "070B12" : "F1F3F6");
-        SetBrush("PanelBrush", isDark ? "0D1420" : "F8FAFC");
-        SetBrush("PanelRaisedBrush", isDark ? "111B29" : "E9EDF2");
-        SetBrush("PanelInsetBrush", isDark ? "0A111C" : "FFFFFF");
-        SetBrush("BorderBrush", isDark ? "1C2939" : "CBD3DD");
-        SetBrush("TextBrush", isDark ? "E6EDF5" : "202B3A");
-        SetBrush("MutedBrush", isDark ? "8B9AAF" : "65748A");
-        SetBrush("AccentBrush", isDark ? "4EA1FF" : "2467B2");
-        SetBrush("SelectionBrush", isDark ? "142A45" : "DCEBFA");
-        SetBrush("HoverBrush", isDark ? "111C2A" : "E2E7ED");
-        SetBrush("ContextMenuHoverBrush", isDark ? "29435F" : "DCE8F5");
-
-        Resources[SystemColors.MenuBrushKey] = new SolidColorBrush(ParseColor(isDark ? "111B29" : "E9EDF2"));
-        Resources[SystemColors.MenuTextBrushKey] = new SolidColorBrush(ParseColor(isDark ? "E6EDF5" : "202B3A"));
-        Resources[SystemColors.MenuHighlightBrushKey] = new SolidColorBrush(ParseColor(isDark ? "182A40" : "D9EAFB"));
-        Resources[SystemColors.HighlightBrushKey] = new SolidColorBrush(ParseColor(isDark ? "142A45" : "DCEBFA"));
-        Resources[SystemColors.HighlightTextBrushKey] = new SolidColorBrush(ParseColor(isDark ? "FFFFFF" : "202B3A"));
+        SetBrush(SystemColors.MenuBrushKey, isDark ? "2E2E2E" : "FFFFFF");
+        SetBrush(SystemColors.MenuTextBrushKey, isDark ? "F2F2F2" : "1E1E1E");
+        SetBrush(SystemColors.MenuHighlightBrushKey, isDark ? "3D3D3D" : "F0F0F0");
+        SetBrush(SystemColors.HighlightBrushKey, isDark ? "24405E" : "E0EFFE");
+        SetBrush(SystemColors.HighlightTextBrushKey, isDark ? "FFFFFF" : "1E1E1E");
+        foreach (Window window in Windows) Services.WindowFrame.Apply(window, isDark);
     }
 
-    private void SetBrush(string key, string hex) =>
+    private void SetBrush(object key, string hex) =>
         Resources[key] = new SolidColorBrush(ParseColor(hex));
 
     private static Color ParseColor(string hex) =>

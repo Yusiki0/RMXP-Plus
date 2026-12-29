@@ -19,13 +19,13 @@ public sealed class DatabaseWindow : EditorWindow
     public EditorContext Context { get; }
 
     public DatabaseWindow(string root, AssetResolver resolver, IReadOnlyDictionary<int, string> maps, Action applied, string? openTab = null)
-        : base("Base de données", null, 1240, 860, canApply: true)
+        : base(L.T("Base de données"), null, 1240, 860, canApply: true)
     {
         Data = new ProjectDatabase(root);
         _applied = applied;
         _maps = maps;
         Context = new EditorContext { Root = root, Resolver = resolver, Names = Data.Names(maps), RenameSwitchesOrVariables = Rename };
-        FooterText.Text = "F4 / F5 : entrée précédente / suivante";
+        FooterText.Text = L.T("F4 / F5 : entrée précédente / suivante");
         MinWidth = 1080;
         MinHeight = 680;
 
@@ -35,19 +35,19 @@ public sealed class DatabaseWindow : EditorWindow
             var tab = new TabItem { Header = header, Tag = create };
             _tabs.Items.Add(tab);
         }
-        Add("Acteurs", () => new EntryTab(this, "Actors", o => ActorForms.Actor(this, o)));
-        Add("Classes", () => new EntryTab(this, "Classes", o => ActorForms.Class(this, o)));
-        Add("Compétences", () => new EntryTab(this, "Skills", o => ItemForms.Skill(this, o)));
-        Add("Objets", () => new EntryTab(this, "Items", o => ItemForms.Item(this, o)));
-        Add("Armes", () => new EntryTab(this, "Weapons", o => ItemForms.Weapon(this, o)));
-        Add("Armures", () => new EntryTab(this, "Armors", o => ItemForms.Armor(this, o)));
-        Add("Ennemis", () => new EntryTab(this, "Enemies", o => ActorForms.Enemy(this, o)));
-        Add("Groupes", () => new EntryTab(this, "Troops", o => new TroopEditor(this, o)));
-        Add("États", () => new EntryTab(this, "States", o => ItemForms.State(this, o)));
-        Add("Animations", () => new EntryTab(this, "Animations", o => new AnimationEditor(this, o)));
-        Add("Tilesets", () => new EntryTab(this, "Tilesets", o => new TilesetEditor(this, o)));
-        Add("Événements communs", () => new EntryTab(this, "CommonEvents", o => CommonEventForm.Build(this, o)));
-        Add("Système", () => Form.Scroll(SystemForm.Build(this)));
+        Add(L.T("Acteurs"), () => new EntryTab(this, "Actors", o => ActorForms.Actor(this, o)));
+        Add(L.T("Classes"), () => new EntryTab(this, "Classes", o => ActorForms.Class(this, o)));
+        Add(L.T("Compétences"), () => new EntryTab(this, "Skills", o => ItemForms.Skill(this, o)));
+        Add(L.T("Objets"), () => new EntryTab(this, "Items", o => ItemForms.Item(this, o)));
+        Add(L.T("Armes"), () => new EntryTab(this, "Weapons", o => ItemForms.Weapon(this, o)));
+        Add(L.T("Armures"), () => new EntryTab(this, "Armors", o => ItemForms.Armor(this, o)));
+        Add(L.T("Ennemis"), () => new EntryTab(this, "Enemies", o => ActorForms.Enemy(this, o)));
+        Add(L.T("Groupes"), () => new EntryTab(this, "Troops", o => new TroopEditor(this, o)));
+        Add(L.T("États"), () => new EntryTab(this, "States", o => ItemForms.State(this, o)));
+        Add(L.T("Animations"), () => new EntryTab(this, "Animations", o => new AnimationEditor(this, o)));
+        Add(L.T("Tilesets"), () => new EntryTab(this, "Tilesets", o => new TilesetEditor(this, o)));
+        Add(L.T("Événements communs"), () => new EntryTab(this, "CommonEvents", o => CommonEventForm.Build(this, o)));
+        Add(L.T("Système"), () => Form.Scroll(SystemForm.Build(this)));
         _tabs.SelectionChanged += (_, e) => { if (ReferenceEquals(e.OriginalSource, _tabs)) Open(); };
         Body = _tabs;
         _tabs.SelectedIndex = openTab == null ? _lastTab : Math.Max(0, _tabs.Items.OfType<TabItem>().ToList().FindIndex(t => (string)t.Header == openTab));
@@ -72,7 +72,7 @@ public sealed class DatabaseWindow : EditorWindow
         }
         catch (Exception ex) when (ex is System.IO.IOException or System.IO.InvalidDataException or RubyMarshalException)
         {
-            tab.Content = Form.Muted($"Ces données sont illisibles : {ex.Message}", new Thickness(20));
+            tab.Content = Form.Muted(L.F($"Ces données sont illisibles : {ex.Message}"), new Thickness(20));
         }
     }
 
@@ -127,7 +127,7 @@ public sealed class EntryTab : Grid
         var search = Form.Search(_search);
         DockPanel.SetDock(search, Dock.Top);
         left.Children.Add(search);
-        var maximum = Form.Button("Nombre maximum…", ChangeMaximum);
+        var maximum = Form.Button(L.T("Nombre maximum…"), ChangeMaximum);
         maximum.Margin = new Thickness(0, 8, 0, 0);
         DockPanel.SetDock(maximum, Dock.Bottom);
         left.Children.Add(maximum);
@@ -248,15 +248,15 @@ public sealed class EntryTab : Grid
             menu.Items.Add(item);
             return item;
         }
-        Item("Couper", "Ctrl+X", () => { CopyEntries(1); Clear(); });
-        Item("Copier", "Ctrl+C", () => CopyEntries(1));
-        Item("Copie multiple…", "", () =>
+        Item(L.T("Couper"), "Ctrl+X", () => { CopyEntries(1); Clear(); });
+        Item(L.T("Copier"), "Ctrl+C", () => CopyEntries(1));
+        Item(L.T("Copie multiple…"), "", () =>
         {
             var count = RpgFactory.Ints(2);
-            if (new ContentWindow("Copie multiple", Form.Field("Nombre d'entrées à copier", Form.Number(Ref.At(count.Elements, 0), 1, _entries.Count - SelectedId)), 400, 220).ShowFor(_window)) CopyEntries(count[0].AsInt());
+            if (new ContentWindow(L.T("Copie multiple"), Form.Field(L.T("Nombre d'entrées à copier"), Form.Number(Ref.At(count.Elements, 0), 1, _entries.Count - SelectedId)), 400, 220).ShowFor(_window)) CopyEntries(count[0].AsInt());
         });
-        var paste = Item("Coller", "Ctrl+V", Paste);
-        Item("Effacer", "Suppr", Clear);
+        var paste = Item(L.T("Coller"), "Ctrl+V", Paste);
+        Item(L.T("Effacer"), L.T("Suppr"), Clear);
         menu.Opened += (_, _) => paste.IsEnabled = Clipboard.ContainsKey(_file);
         _list.ContextMenu = menu;
         _list.PreviewMouseRightButtonDown += (_, e) => { if (ItemsControl.ContainerFromElement(_list, (DependencyObject)e.OriginalSource) is ListBoxItem item) item.IsSelected = true; };

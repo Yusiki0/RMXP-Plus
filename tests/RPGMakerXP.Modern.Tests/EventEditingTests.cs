@@ -82,6 +82,24 @@ public sealed class EventEditingTests
     }
 
     [Fact]
+    public void DecodeCommandRows_GroupsContinuationLinesAndSeparatesNameFromSettings()
+    {
+        RubyObject Line(int code, string text)
+        {
+            var command = CreateCommand(code);
+            Assert.IsType<RubyArray>(command.GetInstanceVariable("parameters")).Elements.Add(new RubyString(text));
+            return command;
+        }
+        var list = new RubyArray();
+        list.Elements.AddRange([Line(101, "Un"), Line(401, "Deux"), Line(101, "Trois"), Line(108, "Note"), Line(408, "suite"), CreateCommand(0)]);
+
+        var rows = RpgMakerDecoder.DecodeCommandRows(list, null);
+
+        Assert.Equal(new[] { ("Message", "Un\nDeux", 0), ("Message", "Trois", 2), ("Commentaire", "Note\nsuite", 3), ("", "", 5) },
+            rows.Select(r => (r.Title, r.Details, r.RawIndex)));
+    }
+
+    [Fact]
     public void DecodeMap_ShowsAudioFileNameVolumeAndPitch()
     {
         var root = CreateMapGraph(withPage: true);
