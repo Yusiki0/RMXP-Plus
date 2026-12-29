@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>RmxpPlus</RootNamespace>
+    <AssemblyName>RMXP Plus</AssemblyName>
+    <Product>RMXP Plus</Product>
+    <AssemblyTitle>RMXP Plus</AssemblyTitle>
+    <Company>Yusiki</Company>
+    <Version>1.2.1</Version>
+    <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RmxpPlus.Core\RmxpPlus.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\logo.ico" />
+    <Resource Include="Assets\Fonts\Outfit-Regular.ttf" />
+    <Resource Include="Assets\Fonts\Outfit-Medium.ttf" />
+    <Resource Include="Assets\Fonts\Outfit-SemiBold.ttf" />
+    <Resource Include="Assets\Fonts\Outfit-Bold.ttf" />
+    <Resource Include="Assets\Fonts\OFL.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="RmxpPlus.Localization" />
+  </ItemGroup>
+</Project>

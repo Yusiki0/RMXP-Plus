@@ -1,4 +1,4 @@
-﻿; Installateur de RMXP Plus. Se compile avec creer-setup.ps1, qui fournit VERSION, SOURCE, OUTPUT et UNLIST.
+﻿; RMXP Plus installer. Compiled by build-installer.ps1, which provides VERSION, SOURCE, OUTPUT and UNLIST.
 Unicode true
 SetCompressor /SOLID lzma
 !include MUI2.nsh
@@ -7,12 +7,14 @@ SetCompressor /SOLID lzma
 !include FileFunc.nsh
 
 !define NAME "RMXP Plus"
-!define EXE "RPGMakerXP.Modern.App.exe"
+!define EXE "RMXP Plus.exe"
+; Name of the executable up to 1.2.0.
+!define FORMER "RPGMakerXP.Modern.App"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\RMXPPlus"
 
 Name "${NAME}"
 OutFile "${OUTPUT}"
-; Installation pour l'utilisateur seul : aucun droit administrateur nécessaire.
+; Per-user install: no administrator rights needed.
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\${NAME}"
 InstallDirRegKey HKCU "${UNINST}" "InstallLocation"
@@ -26,12 +28,12 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" ""
 
-!define MUI_ICON "..\src\RPGMakerXP.Modern.App\Assets\logo.ico"
-!define MUI_UNICON "..\src\RPGMakerXP.Modern.App\Assets\logo.ico"
+!define MUI_ICON "..\src\RmxpPlus.App\Assets\logo.ico"
+!define MUI_UNICON "..\src\RmxpPlus.App\Assets\logo.ico"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_NODESC
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
-; Lancé par l'éditeur avec /MAJ : aucune question, juste la progression, puis l'éditeur se rouvre.
+; Started by the editor with /MAJ: no questions, just the progress, then the editor reopens.
 Var Update
 !macro SKIP_ON_UPDATE
   !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
@@ -47,7 +49,7 @@ Var Update
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-; La langue suit Windows ; la première sert à toutes les autres.
+; The language follows Windows; the first one is used for all the others.
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "French"
 !insertmacro MUI_LANGUAGE "Spanish"
@@ -61,27 +63,27 @@ LangString DESKTOP_ICON ${LANG_ENGLISH} "Desktop shortcut"
 LangString DESKTOP_ICON ${LANG_FRENCH} "Raccourci sur le Bureau"
 LangString DESKTOP_ICON ${LANG_SPANISH} "Acceso directo en el escritorio"
 
-; Un exécutable en cours d'utilisation ne peut pas être ouvert en écriture.
-!macro WAIT_CLOSED
+; A running executable cannot be opened for writing.
+!macro WAIT_CLOSED FILE ID
   StrCpy $1 0
-  retry:
-  IfFileExists "$INSTDIR\${EXE}" 0 closed
+  retry${ID}:
+  IfFileExists "$INSTDIR\${FILE}" 0 closed${ID}
   ClearErrors
-  FileOpen $0 "$INSTDIR\${EXE}" a
-  IfErrors 0 free
-    ; Après /MAJ, l'éditeur finit de se fermer : on lui laisse vingt secondes.
+  FileOpen $0 "$INSTDIR\${FILE}" a
+  IfErrors 0 free${ID}
+    ; After /MAJ the editor is still closing: give it twenty seconds.
     ${If} $Update == 1
     ${AndIf} $1 < 40
       IntOp $1 $1 + 1
       Sleep 500
-      Goto retry
+      Goto retry${ID}
     ${EndIf}
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(RUNNING)" /SD IDCANCEL IDRETRY retry
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(RUNNING)" /SD IDCANCEL IDRETRY retry${ID}
     SetErrorLevel 2
     Quit
-  free:
+  free${ID}:
   FileClose $0
-  closed:
+  closed${ID}:
 !macroend
 
 Function SkipOnUpdate
@@ -98,7 +100,13 @@ FunctionEnd
 
 Section "${NAME}"
   SectionIn RO
-  !insertmacro WAIT_CLOSED
+  !insertmacro WAIT_CLOSED "${EXE}" 1
+  !insertmacro WAIT_CLOSED "${FORMER}.exe" 2
+  Delete "$INSTDIR\${FORMER}.exe"
+  Delete "$INSTDIR\${FORMER}.dll"
+  Delete "$INSTDIR\${FORMER}.deps.json"
+  Delete "$INSTDIR\${FORMER}.runtimeconfig.json"
+  Delete "$INSTDIR\RPGMakerXP.Modern.Core.dll"
   SetOutPath "$INSTDIR"
   File /r "${SOURCE}\*.*"
   WriteUninstaller "$INSTDIR\Desinstaller.exe"
@@ -133,7 +141,7 @@ Function .onInit
   ${IfNot} ${Errors}
     StrCpy $Update 1
     SetAutoClose true
-    ; Un raccourci que l'utilisateur a supprimé ne revient pas à chaque mise à jour.
+    ; A shortcut deleted by the user must not come back with every update.
     ${IfNot} ${FileExists} "$DESKTOP\${NAME}.lnk"
       !insertmacro UnselectSection ${DesktopSection}
     ${EndIf}
@@ -141,8 +149,8 @@ Function .onInit
 FunctionEnd
 
 Section "Uninstall"
-  !insertmacro WAIT_CLOSED
-  ; Seuls les fichiers installés sont retirés : un projet rangé dans ce dossier reste intact.
+  !insertmacro WAIT_CLOSED "${EXE}" 3
+  ; Only installed files are removed: a project stored in this folder is left alone.
   !include "${UNLIST}"
   Delete "$INSTDIR\Desinstaller.exe"
   RMDir "$INSTDIR"
