@@ -25,7 +25,7 @@ public static class RubyMarshalWriter
         public void WriteValue(RubyValue value, int depth)
         {
             if (depth > MaximumDepth)
-                throw new RubyMarshalException($"Profondeur maximale d'imbrication dépassée ({MaximumDepth}).");
+                throw new RubyMarshalException(L.F($"Profondeur maximale d'imbrication dépassée ({MaximumDepth})."));
 
             if (value is RubyNil)
             {
@@ -146,7 +146,7 @@ public static class RubyMarshalWriter
 
                 case RubyBignum bignum:
                     if (bignum.RawBytes.Length % 2 != 0)
-                        throw new RubyMarshalException("Les données brutes du Bignum doivent contenir un nombre pair d'octets.");
+                        throw new RubyMarshalException(L.T("Les données brutes du Bignum doivent contenir un nombre pair d'octets."));
                     stream.WriteByte((byte)'l');
                     stream.WriteByte((byte)bignum.Sign);
                     WriteFixnum(bignum.RawBytes.Length / 2);
@@ -173,7 +173,7 @@ public static class RubyMarshalWriter
                     break;
 
                 default:
-                    throw new RubyMarshalException($"Type Ruby Marshal non sérialisable : {value.GetType().Name}.");
+                    throw new RubyMarshalException(L.F($"Type Ruby Marshal non sérialisable : {value.GetType().Name}."));
             }
         }
 
@@ -211,7 +211,7 @@ public static class RubyMarshalWriter
             }
 
             if (value is < int.MinValue or > int.MaxValue)
-                throw new RubyMarshalException($"Fixnum hors limites Ruby Marshal 4.8 : {value}.");
+                throw new RubyMarshalException(L.F($"Fixnum hors limites Ruby Marshal 4.8 : {value}."));
 
             // Même forme canonique que Ruby : le nombre d'octets s'arrête dès que le reste vaut 0 (ou -1).
             var byteCount = 0;

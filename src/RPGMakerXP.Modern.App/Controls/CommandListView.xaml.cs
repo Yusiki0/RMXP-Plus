@@ -42,10 +42,10 @@ public partial class CommandListView : UserControl
     private void Refresh(int rawIndex)
     {
         if (_list == null) return;
-        var rows = RpgMakerDecoder.DecodeEventCommands(_list, _context?.Names);
+        var rows = RpgMakerDecoder.DecodeCommandRows(_list, _context?.Names);
         CommandList.ItemsSource = rows;
         var count = rows.Count(r => r.Code != 0);
-        CountText.Text = count == 1 ? "1 ligne" : $"{count} lignes";
+        CountText.Text = count == 1 ? L.T("1 ligne") : L.F($"{count} lignes");
         var row = rows.LastOrDefault(r => r.RawIndex <= rawIndex) ?? rows.FirstOrDefault();
         CommandList.SelectedItem = row;
         if (row == null) return;
@@ -74,7 +74,7 @@ public partial class CommandListView : UserControl
             _list.Elements.Clear();
             _list.Elements.AddRange(before);
             Refresh(Selected?.RawIndex ?? 0);
-            ModernDialog.Show(Window.GetWindow(this), $"La modification a été annulée :\n{ex.Message}", "Commande", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ModernDialog.Show(Window.GetWindow(this), L.F($"La modification a été annulée :\n{ex.Message}"), L.T("Commande"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -210,21 +210,21 @@ public partial class CommandListView : UserControl
             menu.Items.Add(item);
             return item;
         }
-        Item("Insérer…", "Entrée", InsertNew);
-        var edit = Item("Modifier…", "Espace", EditSelected);
+        Item(L.T("Insérer…"), L.T("Entrée"), InsertNew);
+        var edit = Item(L.T("Modifier…"), L.T("Espace"), EditSelected);
         menu.Items.Add(new Separator());
-        var undo = Item("Annuler", "Ctrl+Z", () => Restore(_undo, _redo));
-        var redo = Item("Rétablir", "Ctrl+Y", () => Restore(_redo, _undo));
+        var undo = Item(L.T("Annuler"), "Ctrl+Z", () => Restore(_undo, _redo));
+        var redo = Item(L.T("Rétablir"), "Ctrl+Y", () => Restore(_redo, _undo));
         menu.Items.Add(new Separator());
-        var cut = Item("Couper", "Ctrl+X", () => { Copy(); Delete(); });
-        var copy = Item("Copier", "Ctrl+C", Copy);
-        var paste = Item("Coller", "Ctrl+V", Paste);
-        var delete = Item("Supprimer", "Suppr", Delete);
+        var cut = Item(L.T("Couper"), "Ctrl+X", () => { Copy(); Delete(); });
+        var copy = Item(L.T("Copier"), "Ctrl+C", Copy);
+        var paste = Item(L.T("Coller"), "Ctrl+V", Paste);
+        var delete = Item(L.T("Supprimer"), L.T("Suppr"), Delete);
         menu.Items.Add(new Separator());
-        var up = Item("Monter", "Alt+↑", () => Move(-1));
-        var down = Item("Descendre", "Alt+↓", () => Move(1));
+        var up = Item(L.T("Monter"), "Alt+↑", () => Move(-1));
+        var down = Item(L.T("Descendre"), "Alt+↓", () => Move(1));
         menu.Items.Add(new Separator());
-        Item("Tout sélectionner", "Ctrl+A", CommandList.SelectAll);
+        Item(L.T("Tout sélectionner"), "Ctrl+A", CommandList.SelectAll);
         menu.Opened += (_, _) =>
         {
             var any = CommandList.SelectedItems.OfType<EventCommand>().Any(c => c.Code != 0);

@@ -1,25 +1,17 @@
-using System.IO;
-using System.Windows.Media;
+using System.Windows.Threading;
+using RPGMakerXP.Modern.Audio;
 
 namespace RPGMakerXP.Modern.Services;
 
-/// <summary>Lecture ponctuelle d'effets sonores (aperçu d'animation). Les OGG décodés restent en cache pendant la session.</summary>
+/// <summary>Lecture ponctuelle d'effets sonores (aperçu d'animation). Les sons décodés restent en mémoire pendant la session.</summary>
 public static class SoundPlayer
 {
-    private static readonly Dictionary<string, Task<string>> Decoded = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly List<MediaPlayer> Playing = [];
+    private static readonly Dictionary<string, Task<Func<IPreviewSound>>> Loaded = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly List<IPreviewSound> Playing = [];
+    private static DispatcherTimer? _timer;
 
-    private static Task<string> Prepare(string path)
-    {
-        if (!Path.GetExtension(path).Equals(".ogg", StringComparison.OrdinalIgnoreCase)) return Task.FromResult(path);
-        if (Decoded.TryGetValue(path, out var task) && !task.IsFaulted) return task;
-        return Decoded[path] = Task.Run(() =>
-        {
-            var target = Path.Combine(Path.GetTempPath(), $"rmxp-son-{Guid.NewGuid():N}.wav");
-            AudioFilePickerWindow.DecodeOggToWave(path, target, CancellationToken.None);
-            return target;
-        });
-    }
+    private static Task<Func<IPreviewSound>> Prepare(string path) =>
+        Loaded.TryGetValue(path, out var task) && !task.IsFaulted ? task : Loaded[path] = Task.Run(() => PreviewSound.Load(path));
 
     public static void Preload(IEnumerable<string?> paths) { foreach (var path in paths) if (path != null) _ = Prepare(path); }
 
@@ -28,25 +20,27 @@ public static class SoundPlayer
         if (path == null) return;
         try
         {
-            var file = await Prepare(path);
-            var player = new MediaPlayer { Volume = Math.Clamp(volume, 0, 100) / 100.0 };
-            player.MediaOpened += (_, _) => { if (pitch != 100) player.SpeedRatio = pitch / 100.0; };
-            player.MediaEnded += (_, _) => { player.Close(); Playing.Remove(player); };
-            Playing.Add(player);
-            player.Open(new Uri(file));
-            player.Play();
+            var sound = (await Prepare(path))();
+            Playing.Add(sound);
+            sound.Volume = volume;
+            sound.Pitch = pitch;
+            sound.Play();
+            if (_timer == null)
+            {
+                _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                _timer.Tick += (_, _) => Sweep(all: false);
+            }
+            _timer.Start();
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException) { /* Un son illisible ne doit pas interrompre l'aperçu. */ }
+        catch (Exception ex) when (PreviewSound.IsExpected(ex)) { /* Un son illisible ne doit pas interrompre l'aperçu. */ }
     }
 
-    /// <summary>Supprime les fichiers temporaires créés pendant la session.</summary>
-    public static void Cleanup()
+    private static void Sweep(bool all)
     {
-        foreach (var player in Playing.ToArray()) player.Close();
-        Playing.Clear();
-        foreach (var task in Decoded.Values)
-            if (task.IsCompletedSuccessfully)
-                try { File.Delete(task.Result); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Fichier encore ouvert : Windows le nettoiera. */ }
-        Decoded.Clear();
+        foreach (var sound in Playing.Where(s => all || s.IsFinished).ToList()) { sound.Dispose(); Playing.Remove(sound); }
+        if (Playing.Count == 0) _timer?.Stop();
     }
+
+    /// <summary>Coupe les sons en cours et libère la mémoire.</summary>
+    public static void Cleanup() { Sweep(all: true); Loaded.Clear(); }
 }

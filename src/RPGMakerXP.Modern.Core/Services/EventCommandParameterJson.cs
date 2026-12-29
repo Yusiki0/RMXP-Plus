@@ -11,14 +11,14 @@ public static class EventCommandParameterJson
     public static IReadOnlyList<RubyValue> Deserialize(string json)
     {
         var node = JsonNode.Parse(json) as JsonArray
-            ?? throw new FormatException("Les paramètres d'une commande doivent être un tableau JSON.");
+            ?? throw new FormatException(L.T("Les paramètres d'une commande doivent être un tableau JSON."));
         return node.Select(FromJson).ToArray();
     }
 
     public static IReadOnlyList<RubyValue> DeserializeFromEditor(string json)
     {
         try { return Deserialize(json); }
-        catch (JsonException exception) { throw new FormatException($"JSON invalide : {exception.Message}", exception); }
+        catch (JsonException exception) { throw new FormatException(L.F($"JSON invalide : {exception.Message}"), exception); }
     }
 
     public static string Serialize(IEnumerable<RubyValue> values) =>
@@ -48,7 +48,7 @@ public static class EventCommandParameterJson
         RubyClassOrModule type => new JsonObject { ["$classOrModule"] = type.Tag.ToString(), ["name"] = type.Name },
         RubyUserDefined user => new JsonObject { ["$userDefined"] = user.ClassName, ["data"] = Convert.ToHexString(user.Data) },
         RubyUserMarshal user => new JsonObject { ["$userMarshal"] = user.ClassName, ["data"] = ToJson(user.Data) },
-        _ => throw new NotSupportedException($"Le type de paramètre Ruby « {value.GetType().Name} » ne peut pas être édité en JSON.")
+        _ => throw new NotSupportedException(L.F($"Le type de paramètre Ruby « {value.GetType().Name} » ne peut pas être édité en JSON."))
     };
 
     private static RubyValue FromJson(JsonNode? node)
@@ -80,7 +80,7 @@ public static class EventCommandParameterJson
             {
                 var raw = floatNode?.GetValue<string>() ?? "0";
                 if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
-                    throw new FormatException("La valeur $float doit contenir un nombre valide.");
+                    throw new FormatException(L.T("La valeur $float doit contenir un nombre valide."));
                 return new RubyFloat(number, raw);
             }
             if (obj.TryGetPropertyValue("$string", out _) && obj["rawBytes"] is JsonValue rawBytes)
@@ -91,7 +91,7 @@ public static class EventCommandParameterJson
                 foreach (var item in entries)
                 {
                     if (item is not JsonArray { Count: 2 } pair)
-                        throw new FormatException("Chaque entrée $hash doit contenir une paire clé/valeur.");
+                        throw new FormatException(L.T("Chaque entrée $hash doit contenir une paire clé/valeur."));
                     hash.Entries.Add(new(FromJson(pair[0]), FromJson(pair[1])));
                 }
                 if (obj.TryGetPropertyValue("$default", out var defaultNode))
@@ -126,7 +126,7 @@ public static class EventCommandParameterJson
         if (jsonValue.TryGetValue<long>(out var integer)) return new RubyFixnum(integer);
         if (jsonValue.TryGetValue<string>(out var text)) return new RubyString(text);
         if (jsonValue.TryGetValue<double>(out var floating)) return new RubyFloat(floating, floating.ToString("R", CultureInfo.InvariantCulture));
-        throw new FormatException("Type JSON de paramètre non pris en charge.");
+        throw new FormatException(L.T("Type JSON de paramètre non pris en charge."));
     }
 
     private static JsonObject Tagged(string key, JsonNode? value) => new() { [key] = value };
@@ -169,7 +169,7 @@ public static class EventCommandParameterJson
     private static IEnumerable<KeyValuePair<string, JsonNode?>> ReadMembers(JsonObject node)
     {
         if (node["members"] is not JsonObject members)
-            throw new FormatException("Les valeurs $object/$struct nécessitent un objet members.");
+            throw new FormatException(L.T("Les valeurs $object/$struct nécessitent un objet members."));
         return members.ToList();
     }
 }

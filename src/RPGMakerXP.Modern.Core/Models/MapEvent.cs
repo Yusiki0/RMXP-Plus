@@ -50,6 +50,10 @@ public sealed record EventCommand
     public int Code { get; init; }
     public int Indent { get; init; }
     public string DisplayText { get; init; } = string.Empty;
+    /// <summary>Nom de la commande, sans ses réglages ; vide pour une ligne de suite.</summary>
+    public string Title { get; init; } = string.Empty;
+    /// <summary>Réglages de la commande : le texte d'un message, la valeur donnée à une variable…</summary>
+    public string Details { get; init; } = string.Empty;
     public string Category { get; init; } = "Other";
     public string? ScriptText { get; init; }
     public IReadOnlyList<string> RouteCommands { get; init; } = [];

@@ -11,14 +11,14 @@ public static class GameLauncher
     private static void Start(string root, string argument)
     {
         var executable = Path.Combine(root, "Game.exe");
-        if (!File.Exists(executable)) throw new InvalidOperationException("Game.exe est introuvable à la racine du projet.");
+        if (!File.Exists(executable)) throw new InvalidOperationException(L.T("Game.exe est introuvable à la racine du projet."));
         var start = new ProcessStartInfo(executable, argument) { WorkingDirectory = root, UseShellExecute = false };
         // La bibliothèque RGSS peut n'exister que dans le dossier de RPG Maker XP : on la rend visible au jeu.
         if (ProjectFactory.FindLibrary(root) is not { } library)
-            throw new InvalidOperationException($"La bibliothèque {ProjectFactory.LibraryName(root)} est introuvable. Installez RPG Maker XP ou copiez-la à côté de Game.exe.");
+            throw new InvalidOperationException(L.F($"La bibliothèque {ProjectFactory.LibraryName(root)} est introuvable. Installez RPG Maker XP ou copiez-la à côté de Game.exe."));
         start.Environment["PATH"] = Path.GetDirectoryName(library) + ";" + Environment.GetEnvironmentVariable("PATH");
         try { Process.Start(start)?.Dispose(); }
-        catch (System.ComponentModel.Win32Exception ex) { throw new InvalidOperationException($"Le jeu n'a pas pu démarrer : {ex.Message}", ex); }
+        catch (System.ComponentModel.Win32Exception ex) { throw new InvalidOperationException(L.F($"Le jeu n'a pas pu démarrer : {ex.Message}"), ex); }
     }
 
     public static void Playtest(string root) => Start(root, "debug");

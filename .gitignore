@@ -4,6 +4,9 @@ obj/
 
 # Résultats de tests et fichiers propres à chaque poste
 /TestResults
+
+# Installateurs générés
+/dist/
 .vs/
 *.user
 *_wpftmp.csproj

@@ -5,7 +5,11 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>RPGMakerXP.Modern</RootNamespace>
+    <Version>1.2.0</Version>
+    <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,7 +18,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\logo.png" />
-    <Resource Include="Assets\side_preview.png" />
+    <Resource Include="Assets\logo.ico" />
     <Resource Include="Assets\Fonts\Outfit-Regular.ttf" />
     <Resource Include="Assets\Fonts\Outfit-Medium.ttf" />
     <Resource Include="Assets\Fonts\Outfit-SemiBold.ttf" />
@@ -24,5 +28,10 @@
 
   <ItemGroup>
     <PackageReference Include="NVorbis" Version="0.10.5" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="RPGMakerXP.Modern.Localization" />
   </ItemGroup>
 </Project>

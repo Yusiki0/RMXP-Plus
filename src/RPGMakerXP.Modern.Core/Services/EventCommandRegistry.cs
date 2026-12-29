@@ -10,7 +10,7 @@ public static class EventCommandRegistry
         {
             [101] = Text(101, "Message", "Messages", ""),
             [102] = new(102, "Choix", "Messages",
-                () => new EventCommandEdit { Code = 102, Parameters = EventCommandParameterJson.Deserialize("""[["Choix 1","Choix 2"],0]""") },
+                () => new EventCommandEdit { Code = 102, Parameters = [new RubyArray { Elements = { new RubyString(L.T("Choix 1")), new RubyString(L.T("Choix 2")) } }, new RubyFixnum(0)] },
                 ValidateChoices),
             [103] = Command(103, "Saisie de nombre", "Messages", "[1,1]", c => Range(c, 1, 1, 8, "Le nombre de chiffres")),
             [104] = Command(104, "Options de texte", "Messages", "[2,0]"),
@@ -23,8 +23,8 @@ public static class EventCommandRegistry
             [115] = Command(115, "Arrêter l'événement", "Flux", "[]"),
             [116] = Command(116, "Effacer l'événement", "Flux", "[]"),
             [117] = Command(117, "Appeler un événement commun", "Flux", "[1]"),
-            [118] = Command(118, "Étiquette", "Flux", """["Nouvelle étiquette"]"""),
-            [119] = Command(119, "Aller à l'étiquette", "Flux", """["Nouvelle étiquette"]"""),
+            [118] = Native(118, "Étiquette", "Flux", () => [new RubyString(L.T("Nouvelle étiquette"))]),
+            [119] = Native(119, "Aller à l'étiquette", "Flux", () => [new RubyString(L.T("Nouvelle étiquette"))]),
             [121] = new(121, "Interrupteurs", "Données", () => new EventCommandEdit { Code = 121, Parameters = [new RubyFixnum(1), new RubyFixnum(1), new RubyFixnum(0)] }, ValidateSwitch),
             [122] = new(122, "Variables", "Données", () => new EventCommandEdit { Code = 122, Parameters = [new RubyFixnum(1), new RubyFixnum(1), new RubyFixnum(0), new RubyFixnum(0), new RubyFixnum(0)] }, ValidateVariable),
             [123] = new(123, "Interrupteur local", "Données", () => new EventCommandEdit { Code = 123, Parameters = [new RubyString("A"), new RubyFixnum(0)] }, ValidateSelfSwitch),
@@ -108,17 +108,17 @@ public static class EventCommandRegistry
         ? definition.CreateDefault() : new EventCommandEdit { Code = code };
     public static string? Validate(EventCommandEdit command)
     {
-        if (command.Code < 0 || command.Code > 999 || command.Indent < 0) return "Code ou indentation de commande invalide.";
+        if (command.Code < 0 || command.Code > 999 || command.Indent < 0) return L.T("Code ou indentation de commande invalide.");
         return TryGet(command.Code, out var definition) ? definition.Validate(command) : null;
     }
 
     private static EventCommandDefinition Native(int code, string name, string category, Func<RubyValue[]> parameters) =>
         new(code, name, category, () => new EventCommandEdit { Code = code, Parameters = parameters() }, _ => null);
     private static string? Count(EventCommandEdit command, int expected) =>
-        command.Parameters.Count == expected ? null : $"Cette commande attend {expected} paramètres natifs ({command.Parameters.Count} reçus).";
+        command.Parameters.Count == expected ? null : L.F($"Cette commande attend {expected} paramètres natifs ({command.Parameters.Count} reçus).");
     private static string? Range(EventCommandEdit command, int index, int minimum, int maximum, string label) =>
         command.Parameters.ElementAtOrDefault(index) is RubyFixnum n && n.Value >= minimum && n.Value <= maximum
-            ? null : $"{label} doit être compris entre {minimum} et {maximum}.";
+            ? null : L.F($"{L.T(label)} doit être compris entre {minimum} et {maximum}.");
 
     private static EventCommandDefinition Command(int code, string name, string category, string parameters, Func<EventCommandEdit, string?>? validate = null) =>
         new(code, name, category,
@@ -141,18 +141,18 @@ public static class EventCommandRegistry
                        audio.GetInstanceVariable<RubyFixnum>("volume") is { Value: >= 0 and <= 100 } &&
                        audio.GetInstanceVariable<RubyFixnum>("pitch") is { Value: >= 50 and <= 150 }
                 ? null
-                : "La commande audio attend un RPG::AudioFile avec un nom, un volume entre 0 et 100 et un tempo entre 50 et 150.");
+                : L.T("La commande audio attend un RPG::AudioFile avec un nom, un volume entre 0 et 100 et un tempo entre 50 et 150."));
 
     private static EventCommandDefinition Text(int code, string name, string category, string text) =>
         new(code, name, category, () => new EventCommandEdit { Code = code, Parameters = [new RubyString(text)] }, c =>
-            c.Parameters.Count == 1 && c.Parameters[0] is RubyString ? null : "Cette commande attend un texte.");
+            c.Parameters.Count == 1 && c.Parameters[0] is RubyString ? null : L.T("Cette commande attend un texte."));
     private static string? ValidateWait(EventCommandEdit command) =>
         command.Parameters.Count > 0 && command.Parameters[0] is RubyFixnum { Value: >= 1 and <= 999 }
             ? null
-            : "La durée d’attente doit être comprise entre 1 et 999 frames.";
+            : L.T("La durée d’attente doit être comprise entre 1 et 999 frames.");
     private static string? ValidateSwitch(EventCommandEdit command) =>
         command.Parameters.Count == 3 && command.Parameters[0] is RubyFixnum { Value: > 0 } first && command.Parameters[1] is RubyFixnum { Value: > 0 } last && first.Value <= last.Value && command.Parameters[2] is RubyFixnum { Value: 0 or 1 }
-            ? null : "Les interrupteurs attendent début, fin (>= 1) et état (0 ou 1).";
+            ? null : L.T("Les interrupteurs attendent début, fin (>= 1) et état (0 ou 1).");
     private static string? ValidateVariable(EventCommandEdit command)
     {
         if (command.Parameters.Count < 5 ||
@@ -161,7 +161,7 @@ public static class EventCommandRegistry
             first.Value > last.Value ||
             command.Parameters[2] is not RubyFixnum { Value: >= 0 and <= 5 } ||
             command.Parameters[3] is not RubyFixnum { Value: >= 0 and <= 7 } operandType)
-            return "La commande Variables attend une plage RMXP valide, une opération et un type d’opérande connus.";
+            return L.T("La commande Variables attend une plage RMXP valide, une opération et un type d’opérande connus.");
 
         var operand = command.Parameters[4];
         var secondOperand = command.Parameters.ElementAtOrDefault(5);
@@ -177,7 +177,7 @@ public static class EventCommandRegistry
             7 => operand is RubyFixnum { Value: >= 0 and <= 6 },
             _ => false
         };
-        return validOperand ? null : "L’opérande ne correspond pas au type sélectionné ou contient une valeur hors limites.";
+        return validOperand ? null : L.T("L’opérande ne correspond pas au type sélectionné ou contient une valeur hors limites.");
     }
 
     private static bool IsOrderedIntegerPair(RubyValue firstValue, RubyValue? secondValue) =>
@@ -197,17 +197,17 @@ public static class EventCommandRegistry
         secondValue is RubyFixnum { Value: >= 0 and <= 5 };
     private static string? ValidateSelfSwitch(EventCommandEdit command) =>
         command.Parameters.Count == 2 && command.Parameters[0] is RubyString { Text: "A" or "B" or "C" or "D" } && command.Parameters[1] is RubyFixnum { Value: 0 or 1 }
-            ? null : "L'interrupteur local doit être A, B, C ou D avec un état 0 ou 1.";
+            ? null : L.T("L'interrupteur local doit être A, B, C ou D avec un état 0 ou 1.");
     private static string? ValidateChoices(EventCommandEdit command)
     {
         if (command.Parameters.Count < 2 ||
             command.Parameters[0] is not RubyArray { Count: >= 1 and <= 4 } choices ||
             choices.Elements.Any(choice => choice is not RubyString text || string.IsNullOrWhiteSpace(text.Text)))
-            return "La commande Choix attend entre une et quatre options non vides.";
+            return L.T("La commande Choix attend entre une et quatre options non vides.");
 
         if (command.Parameters[1] is not RubyFixnum { Value: >= 0 and <= 5 } cancelType ||
             cancelType.Value is >= 1 and <= 4 && cancelType.Value > choices.Count)
-            return "Le comportement d’annulation doit être Interdire, Autre ou pointer vers un choix existant.";
+            return L.T("Le comportement d’annulation doit être Interdire, Autre ou pointer vers un choix existant.");
 
         return null;
     }

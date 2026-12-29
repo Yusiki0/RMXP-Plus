@@ -72,7 +72,7 @@ public sealed class CurveWindow : EditorWindow
 {
     public RgssTable Table { get; }
 
-    public CurveWindow(RgssTable table, int row, string color) : base(CommandSummary.BaseParameters[row], "Dessinez la courbe à la souris, saisissez une valeur par niveau ou générez une progression.", 960, 560)
+    public CurveWindow(RgssTable table, int row, string color) : base(CommandSummary.BaseParameters[row], L.T("Dessinez la courbe à la souris, saisissez une valeur par niveau ou générez une progression."), 960, 560)
     {
         Table = table.Resized(6, 100);
         var maximum = row < 2 ? 9999 : 999;
@@ -87,7 +87,7 @@ public sealed class CurveWindow : EditorWindow
 
         var first = new NumberBox(Table[row, 1], 1, maximum, 100);
         var last = new NumberBox(Table[row, 99], 1, maximum, 100);
-        var shape = new Slider { Minimum = -1, Maximum = 1, Value = 0, Width = 150, ToolTip = "Croissance précoce ← linéaire → croissance tardive" };
+        var shape = new Slider { Minimum = -1, Maximum = 1, Value = 0, Width = 150, ToolTip = L.T("Croissance précoce ← linéaire → croissance tardive") };
         void Generate()
         {
             var power = Math.Pow(2.5, shape.Value);
@@ -102,13 +102,13 @@ public sealed class CurveWindow : EditorWindow
         for (var i = 0; i < 5; i++)
         {
             var preset = values[i];
-            var button = Form.Button(((char)('A' + i)).ToString(), () => { first.Value = preset.Start; last.Value = preset.End; Generate(); }, $"De {preset.Start} à {preset.End}");
+            var button = Form.Button(((char)('A' + i)).ToString(), () => { first.Value = preset.Start; last.Value = preset.End; Generate(); }, L.F($"De {preset.Start} à {preset.End}"));
             button.Margin = new Thickness(0, 0, 4, 0);
             presets.Children.Add(button);
         }
         Body = Form.Stack(view, Form.Columns([1, 2.9],
-            Form.Group("Valeur d'un niveau", Form.Line(Form.Field("Niveau", level), Form.Field("Valeur", value))),
-            Form.Group("Générer", Form.Line(Form.Field("Niveau 1", first), Form.Field("Niveau 99", last), Form.Field("Rythme", shape), Form.Field("Profils", presets), Form.Button("Appliquer", Generate)))));
+            Form.Group(L.T("Valeur d'un niveau"), Form.Line(Form.Field(L.T("Niveau"), level), Form.Field(L.T("Valeur"), value))),
+            Form.Group(L.T("Générer"), Form.Line(Form.Field(L.T("Niveau 1"), first), Form.Field(L.T("Niveau 99"), last), Form.Field(L.T("Rythme"), shape), Form.Field(L.T("Profils"), presets), Form.Button(L.T("Appliquer"), Generate)))));
     }
     protected override bool Accept() => true;
 }
@@ -127,7 +127,7 @@ public sealed class ExperienceWindow : EditorWindow
         return totals;
     }
 
-    public ExperienceWindow(Ref basis, Ref inflation, int finalLevel) : base("Courbe d'expérience", "Expérience nécessaire pour chaque niveau, selon la formule des scripts d'origine.", 720, 600)
+    public ExperienceWindow(Ref basis, Ref inflation, int finalLevel) : base(L.T("Courbe d'expérience"), L.T("Expérience nécessaire pour chaque niveau, selon la formule des scripts d'origine."), 720, 600)
     {
         (_basis, _inflation) = (basis, inflation);
         _basisBox = new NumberBox(basis.Int, 10, 50, 90);
@@ -143,14 +143,14 @@ public sealed class ExperienceWindow : EditorWindow
                 for (var level = 1; level <= 99; level++)
                 {
                     var value = level > finalLevel ? "—" : showNext ? (level == finalLevel ? "—" : (totals[level + 1] - totals[level]).ToString("N0")) : totals[level].ToString("N0");
-                    grid.Children.Add(new TextBlock { Text = $"Niv. {level} : {value}", Margin = new Thickness(4, 3, 4, 3), FontSize = 11.5 });
+                    grid.Children.Add(new TextBlock { Text = L.F($"Niv. {level} : {value}"), Margin = new Thickness(4, 3, 4, 3), FontSize = 12 });
                 }
         }
         _basisBox.ValueChanged += _ => Refresh();
         _inflationBox.ValueChanged += _ => Refresh();
         Refresh();
         var body = new DockPanel();
-        var top = Form.Line(Form.Field("Valeur de base", _basisBox), Form.Field("Inflation", _inflationBox), Form.Field("Afficher", Form.Line(Form.Radio("Total", next, true, () => { showNext = false; Refresh(); }), Form.Radio("Jusqu'au niveau suivant", next, false, () => { showNext = true; Refresh(); }))));
+        var top = Form.Line(Form.Field(L.T("Valeur de base"), _basisBox), Form.Field(L.T("Inflation"), _inflationBox), Form.Field(L.T("Afficher"), Form.Line(Form.Radio(L.T("Total"), next, true, () => { showNext = false; Refresh(); }), Form.Radio(L.T("Jusqu'au niveau suivant"), next, false, () => { showNext = true; Refresh(); }))));
         top.Margin = new Thickness(0, 0, 0, 10);
         DockPanel.SetDock(top, Dock.Top);
         body.Children.Add(top);

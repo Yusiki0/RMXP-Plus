@@ -10,7 +10,7 @@ public static class RpgMakerDecoder
     {
         var root = RubyMarshalReader.Read(data);
         if (root is not RubyHash hash)
-            throw new InvalidOperationException($"MapInfos.rxdata : un RubyHash était attendu à la racine, reçu : {root.GetType().Name}");
+            throw new InvalidOperationException(L.F($"MapInfos.rxdata : un RubyHash était attendu à la racine, reçu : {root.GetType().Name}"));
 
         var result = new List<MapInfo>();
         foreach (var entry in hash.Entries)
@@ -46,7 +46,7 @@ public static class RpgMakerDecoder
     {
         var root = RubyMarshalReader.Read(data);
         if (root is not RubyObject obj)
-            throw new InvalidOperationException($"Map{mapId:D3}.rxdata : un RubyObject (RPG::Map) était attendu, reçu : {root.GetType().Name}");
+            throw new InvalidOperationException(L.F($"Map{mapId:D3}.rxdata : un RubyObject (RPG::Map) était attendu, reçu : {root.GetType().Name}"));
 
         var tilesetId = (int)(obj.GetInstanceVariable<RubyFixnum>("tileset_id")?.Value ?? 1);
         var width = (int)(obj.GetInstanceVariable<RubyFixnum>("width")?.Value ?? 20);
@@ -183,7 +183,7 @@ public static class RpgMakerDecoder
                     scriptLines.Add(decoded[++index].ScriptText ?? string.Empty);
                 result.Add(command with
                 {
-                    DisplayText = command.Code == 355 ? "Script Ruby" : "Suite du script Ruby",
+                    DisplayText = command.Code == 355 ? L.T("Script Ruby") : L.T("Suite du script Ruby"),
                     ScriptText = string.Join(Environment.NewLine, scriptLines)
                 });
                 continue;
@@ -207,32 +207,53 @@ public static class RpgMakerDecoder
         return result;
     }
 
+    /// <summary>
+    /// Lignes de l'éditeur de commandes : un message, un commentaire ou une boutique tient sur une seule ligne, suites comprises.
+    /// </summary>
+    public static IReadOnlyList<EventCommand> DecodeCommandRows(RubyArray? commands, ProjectDatabaseNames? databaseNames)
+    {
+        var rows = new List<EventCommand>();
+        var last = 0;
+        foreach (var row in DecodeEventCommands(commands, databaseNames))
+        {
+            if (rows.Count > 0 && (rows[^1].Code, row.Code) is (101, 401) or (108, 408) or (302, 605) && row.RawIndex == last + 1)
+                rows[^1] = rows[^1] with { Details = $"{rows[^1].Details}\n{row.Details}" };
+            else
+                rows.Add(row);
+            last = row.RawIndex;
+        }
+        return rows;
+    }
+
     private static EventCommand DecodeEventCommand(RubyObject command, int rawIndex, ProjectDatabaseNames? databaseNames)
     {
         var code = GetInt(command, "code");
         var parameters = command.GetInstanceVariable<RubyArray>("parameters");
         var details = FormatEventCommandDetails(code, parameters, databaseNames);
-        var commandName = EventCommandNames.TryGetValue(code, out var name) ? name : $"Commande {code}";
+        var commandName = EventCommandNames.TryGetValue(code, out var name) ? L.T(name) : L.F($"Commande {code}");
         var isRubyScript = code is 355 or 655;
         var scriptText = isRubyScript && parameters?.Elements.FirstOrDefault() is RubyString script
             ? script.Text
             : null;
         var routeCommands = code == 209 ? FormatMoveRouteCommands(parameters, databaseNames) : [];
         var indent = GetInt(command, "indent");
+        var text = parameters?.Elements.FirstOrDefault() is RubyString line ? line.Text : string.Empty;
 
         return new EventCommand
         {
+            Title = code switch { 401 or 408 or 605 => string.Empty, 402 => L.T("Si réponse"), 403 => L.T("Si annulation"), _ => commandName },
+            Details = code is 101 or 108 or 401 or 408 ? text : isRubyScript || code == 0 ? string.Empty : details,
             Code = code,
             RawIndex = rawIndex,
             Indent = indent,
             DisplayText = code == 0
-                ? GetInt(command, "indent") == 0 ? "Double-cliquez ici pour ajouter une commande" : string.Empty
+                ? GetInt(command, "indent") == 0 ? L.T("Double-cliquez ici pour ajouter une commande") : string.Empty
                 : code == 101
-                    ? $"Message : {parameters?.Elements.FirstOrDefault().AsText()}"
+                    ? L.F($"Message : {parameters?.Elements.FirstOrDefault().AsText()}")
                     : code == 401 && parameters?.Elements.FirstOrDefault() is RubyString messageLine
                         ? string.IsNullOrEmpty(messageLine.Text)
-                            ? "Continuer le texte :"
-                            : $"Continuer le texte : {messageLine.Text}"
+                            ? L.T("Continuer le texte :")
+                            : L.F($"Continuer le texte : {messageLine.Text}")
                         : isRubyScript || details.Length == 0 ? commandName : $"{commandName} : {details}",
             Category = code == 0 ? "Insertion" : GetEventCommandCategory(code),
             ScriptText = scriptText,
@@ -254,16 +275,16 @@ public static class RpgMakerDecoder
         var target = parameters.Elements.FirstOrDefault() is RubyFixnum id
             ? id.Value switch
             {
-                -1 => "Héros",
-                0 => "Cet événement",
-                _ => $"Événement #{id.Value}"
+                -1 => L.T("Héros"),
+                0 => L.T("Cet événement"),
+                _ => L.F($"Événement #{id.Value}")
             }
-            : "Cible inconnue";
+            : L.T("Cible inconnue");
         var route = parameters.Elements.ElementAtOrDefault(1) as RubyObject;
         var steps = route?.GetInstanceVariable<RubyArray>("@list")?.Elements
             .OfType<RubyObject>()
             .Count(command => command.GetInstanceVariable<RubyFixnum>("@code")?.Value != 0) ?? 0;
-        return $"{target} · {steps} étape(s)";
+        return L.F($"{target} · {steps} étape(s)");
     }
 
     private static string FormatEventCommandDetails(
@@ -292,12 +313,12 @@ public static class RpgMakerDecoder
 
         var target = FormatDatabaseRange(
             parameters, 0, 1, databaseNames?.Switches,
-            databaseNames == null ? null : databaseNames.FormatSwitch, "Interrupteur");
+            databaseNames == null ? null : databaseNames.FormatSwitch, L.T("Interrupteur"));
         var state = GetParameterInt(parameters, 2) switch
         {
-            0 => "Activé",
-            1 => "Désactivé",
-            var value => $"État inconnu ({value})"
+            0 => L.T("Activé"),
+            1 => L.T("Désactivé"),
+            var value => L.F($"État inconnu ({value})")
         };
         return $"{target} : {state}";
     }
@@ -309,7 +330,7 @@ public static class RpgMakerDecoder
 
         var target = FormatDatabaseRange(
             parameters, 0, 1, databaseNames?.Variables,
-            databaseNames == null ? null : databaseNames.FormatVariable, "Variable");
+            databaseNames == null ? null : databaseNames.FormatVariable, L.T("Variable"));
         var operation = GetParameterInt(parameters, 2) switch
         {
             0 => "=",
@@ -318,7 +339,7 @@ public static class RpgMakerDecoder
             3 => "*=",
             4 => "/=",
             5 => "%=",
-            var value => $"opération inconnue ({value})"
+            var value => L.F($"opération inconnue ({value})")
         };
         return $"{target} {operation} {FormatVariableOperand(parameters, databaseNames)}";
     }
@@ -345,28 +366,28 @@ public static class RpgMakerDecoder
         var second = parameters.Count > 5 ? GetParameterInt(parameters, 5) : 0;
         return operandType switch
         {
-            0 => $"Valeur {first}",
-            1 => $"Variable {databaseNames?.FormatVariable(first) ?? $"#{first}"}",
-            2 => $"Valeur aléatoire entre {first} et {second}",
-            3 => $"Nombre d'objets {databaseNames?.FormatItem(first) ?? $"#{first}"}",
-            4 => $"{(databaseNames != null && databaseNames.Actors.ContainsKey(first) ? ProjectDatabaseNames.Format(databaseNames.Actors, first, "Allié") : $"Allié #{first}")} · {FormatActorParameter(second)}",
-            5 => $"Ennemi #{first} · {FormatBattlerParameter(second)}",
+            0 => L.F($"Valeur {first}"),
+            1 => L.F($"Variable {databaseNames?.FormatVariable(first) ?? $"#{first}"}"),
+            2 => L.F($"Valeur aléatoire entre {first} et {second}"),
+            3 => L.F($"Nombre d'objets {databaseNames?.FormatItem(first) ?? $"#{first}"}"),
+            4 => $"{(databaseNames != null && databaseNames.Actors.ContainsKey(first) ? ProjectDatabaseNames.Format(databaseNames.Actors, first, L.T("Allié")) : L.F($"Allié #{first}"))} · {FormatActorParameter(second)}",
+            5 => L.F($"Ennemi #{first} · {FormatBattlerParameter(second)}"),
             6 => $"{FormatCharacter(first)} · {FormatCharacterParameter(second)}",
-            7 => $"Autre · {FormatOtherVariable(first)}",
-            _ => $"Opérande inconnu ({operandType})"
+            7 => L.F($"Autre · {FormatOtherVariable(first)}"),
+            _ => L.F($"Opérande inconnu ({operandType})")
         };
     }
 
     private static string FormatActorParameter(int parameter) => Label(CommandSummary.ActorParameters, parameter);
-    private static string Label(string[] labels, int index) => index >= 0 && index < labels.Length ? labels[index] : $"caractéristique #{index}";
+    private static string Label(string[] labels, int index) => index >= 0 && index < labels.Length ? labels[index] : L.F($"caractéristique #{index}");
 
     private static string FormatBattlerParameter(int parameter) => Label(CommandSummary.EnemyParameters, parameter);
 
     private static string FormatCharacter(int characterId) => characterId switch
     {
-        -1 => "Héros",
-        0 => "Cet événement",
-        _ => $"Événement #{characterId}"
+        -1 => L.T("Héros"),
+        0 => L.T("Cet événement"),
+        _ => L.F($"Événement #{characterId}")
     };
 
     private static string FormatCharacterParameter(int parameter) => Label(CommandSummary.CharacterParameters, parameter);
@@ -396,15 +417,15 @@ public static class RpgMakerDecoder
 
     private static string? GetEventCommandStructureLabel(int code) => code switch
     {
-        102 => "CHOIX",
-        111 => "CONDITION",
-        112 => "BOUCLE",
-        402 => "CAS",
-        403 => "ANNULATION",
-        404 or 412 => "FIN",
-        411 => "SINON",
-        413 => "RÉPÉTER",
-        113 => "BOUCLE",
+        102 => L.T("CHOIX"),
+        111 => L.T("CONDITION"),
+        112 => L.T("BOUCLE"),
+        402 => L.T("CAS"),
+        403 => L.T("ANNULATION"),
+        404 or 412 => L.T("FIN"),
+        411 => L.T("SINON"),
+        413 => L.T("RÉPÉTER"),
+        113 => L.T("BOUCLE"),
         _ => null
     };
 
@@ -427,7 +448,7 @@ public static class RpgMakerDecoder
         RubyString text => text.Text,
         RubyFixnum number => number.Value.ToString(),
         RubyFloat number => number.RawString,
-        RubyBool boolean => boolean.Value ? "Oui" : "Non",
+        RubyBool boolean => boolean.Value ? L.T("Oui") : L.T("Non"),
         RubySymbol symbol => symbol.Name,
         RubyArray array => string.Join(", ", array.Elements.Select(FormatEventParameter).Where(text => text.Length > 0)),
         RubyObject obj => FormatRubyObjectParameter(obj),
@@ -453,9 +474,9 @@ public static class RpgMakerDecoder
             if (name.Length > 0)
                 parts.Add($"« {name} »");
             if (volume is not null)
-                parts.Add($"volume {volume}");
+                parts.Add(L.F($"volume {volume}"));
             if (pitch is not null)
-                parts.Add($"tonalité {pitch}");
+                parts.Add(L.F($"tonalité {pitch}"));
             return string.Join(" · ", parts);
         }
 
@@ -595,7 +616,7 @@ public static class RpgMakerDecoder
     {
         var root = RubyMarshalReader.Read(data);
         if (root is not RubyArray arr)
-            throw new InvalidOperationException($"Tilesets.rxdata : un RubyArray était attendu, reçu : {root.GetType().Name}");
+            throw new InvalidOperationException(L.F($"Tilesets.rxdata : un RubyArray était attendu, reçu : {root.GetType().Name}"));
 
         var result = new Dictionary<int, TilesetData>();
         for (var i = 0; i < arr.Count; i++)
@@ -670,7 +691,7 @@ public static class RpgMakerDecoder
         {
             var system = RubyMarshalReader.Read(systemData);
             if (system is not RubyObject systemObject)
-                throw new InvalidOperationException($"System.rxdata : un RubyObject était attendu à la racine, reçu : {system.GetType().Name}");
+                throw new InvalidOperationException(L.F($"System.rxdata : un RubyObject était attendu à la racine, reçu : {system.GetType().Name}"));
 
             switches = DecodeIndexedNames(systemObject.GetInstanceVariable<RubyArray>("switches"));
             variables = DecodeIndexedNames(systemObject.GetInstanceVariable<RubyArray>("variables"));
@@ -704,7 +725,7 @@ public static class RpgMakerDecoder
 
         var root = RubyMarshalReader.Read(data);
         if (root is not RubyArray array)
-            throw new InvalidOperationException($"{fileName} : un RubyArray était attendu à la racine, reçu : {root.GetType().Name}");
+            throw new InvalidOperationException(L.F($"{fileName} : un RubyArray était attendu à la racine, reçu : {root.GetType().Name}"));
 
         var names = new Dictionary<int, string>();
         for (var id = 0; id < array.Count; id++)

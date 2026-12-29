@@ -14,7 +14,7 @@ public sealed class EventCommandEditorWindow : EditorWindow
 
     /// <param name="command">Commande dont le texte multiligne éventuel est déjà réuni dans son premier paramètre.</param>
     public EventCommandEditorWindow(EditorContext context, EventCommandEdit command)
-        : base(EventCommandRegistry.TryGet(command.Code, out var definition) ? definition.Name : $"Commande {command.Code}",
+        : base(EventCommandRegistry.TryGet(command.Code, out var definition) ? definition.Name : L.F($"Commande {command.Code}"),
             CommandForms.Hint(command.Code) is { Length: > 0 } hint ? hint : null, WidthOf(command.Code), 480)
     {
         _indent = command.Indent;

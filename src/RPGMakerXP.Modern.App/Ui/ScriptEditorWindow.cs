@@ -17,28 +17,28 @@ public sealed class ScriptEditorWindow : EditorWindow
     private readonly ListBox _list = new();
     private readonly CodeField _code = new();
     private readonly TextBox _name = new() { MinHeight = 28 }, _find = new() { MinHeight = 28, Width = 240 }, _replace = new() { MinHeight = 28, Width = 200 };
-    private readonly CheckBox _matchCase = new() { Content = "Respecter la casse", VerticalAlignment = VerticalAlignment.Center };
+    private readonly CheckBox _matchCase = new() { Content = L.T("Respecter la casse"), VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _searchBar;
     private bool _loading;
 
-    public ScriptEditorWindow(string root, Action applied) : base("Éditeur de scripts", null, 1200, 840, canApply: true)
+    public ScriptEditorWindow(string root, Action applied) : base(L.T("Éditeur de scripts"), null, 1200, 840, canApply: true)
     {
         _root = root;
         _applied = applied;
         _scripts = ScriptArchive.Load(root);
         AcceptButton.IsDefault = false; // Entrée appartient au texte
-        FooterText.Text = "F4 / F5 : section précédente / suivante · Ctrl+F : rechercher · Ctrl+Maj+F : dans toutes les sections · Ctrl+G : aller à la ligne";
+        FooterText.Text = L.T("F4 / F5 : section précédente / suivante · Ctrl+F : rechercher · Ctrl+Maj+F : dans toutes les sections · Ctrl+G : aller à la ligne");
 
         var left = new DockPanel();
-        var nameField = Form.Field("Nom", _name);
+        var nameField = Form.Field(L.T("Nom"), _name);
         nameField.Margin = new Thickness(0, 8, 0, 0);
         DockPanel.SetDock(nameField, Dock.Bottom);
         left.Children.Add(nameField);
         left.Children.Add(_list);
 
-        var close = Form.Button("✕", () => { _searchBar!.Visibility = Visibility.Collapsed; _code.Editor.Focus(); }, "Fermer (Échap)");
+        var close = Form.Button("✕", () => { _searchBar!.Visibility = Visibility.Collapsed; _code.Editor.Focus(); }, L.T("Fermer (Échap)"));
         var bar = new WrapPanel();
-        foreach (var element in new UIElement[] { Form.Text("Rechercher"), _find, Form.Button("Précédent", () => Find(-1)), Form.Button("Suivant", () => Find(1)), Form.Button("Toutes les sections…", FindEverywhere), _matchCase, Form.Text("Remplacer par"), _replace, Form.Button("Remplacer", ReplaceOne), Form.Button("Tout remplacer", ReplaceAll), close })
+        foreach (var element in new UIElement[] { Form.Text(L.T("Rechercher")), _find, Form.Button(L.T("Précédent"), () => Find(-1)), Form.Button(L.T("Suivant"), () => Find(1)), Form.Button(L.T("Toutes les sections…"), FindEverywhere), _matchCase, Form.Text(L.T("Remplacer par")), _replace, Form.Button(L.T("Remplacer"), ReplaceOne), Form.Button(L.T("Tout remplacer"), ReplaceAll), close })
         {
             ((FrameworkElement)element).Margin = new Thickness(0, 0, 8, 6);
             bar.Children.Add(element);
@@ -108,7 +108,7 @@ public sealed class ScriptEditorWindow : EditorWindow
     private void Delete(bool ask)
     {
         if (Current is not { } script || _scripts.Count <= 1) return;
-        if (ask && script.Code.Trim().Length > 0 && ModernDialog.Show(this, $"Supprimer la section « {script.Name} » ?", Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (ask && script.Code.Trim().Length > 0 && ModernDialog.Show(this, L.F($"Supprimer la section « {script.Name} » ?"), Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         var index = _list.SelectedIndex;
         _scripts.RemoveAt(index);
         FillList(index);
@@ -119,14 +119,14 @@ public sealed class ScriptEditorWindow : EditorWindow
     {
         var menu = new ContextMenu();
         MenuItem Item(string header, string gesture, Action action) { var item = new MenuItem { Header = header, InputGestureText = gesture }; item.Click += (_, _) => action(); menu.Items.Add(item); return item; }
-        Item("Insérer", "Inser", Insert);
+        Item(L.T("Insérer"), L.T("Inser"), Insert);
         menu.Items.Add(new Separator());
-        Item("Couper", "Ctrl+X", () => { Copy(); Delete(false); });
-        Item("Copier", "Ctrl+C", Copy);
-        var paste = Item("Coller", "Ctrl+V", Paste);
-        Item("Supprimer", "Suppr", () => Delete(true));
+        Item(L.T("Couper"), "Ctrl+X", () => { Copy(); Delete(false); });
+        Item(L.T("Copier"), "Ctrl+C", Copy);
+        var paste = Item(L.T("Coller"), "Ctrl+V", Paste);
+        Item(L.T("Supprimer"), L.T("Suppr"), () => Delete(true));
         menu.Items.Add(new Separator());
-        Item("Rechercher partout…", "Ctrl+Maj+F", () => OpenSearch(true));
+        Item(L.T("Rechercher partout…"), L.T("Ctrl+Maj+F"), () => OpenSearch(true));
         menu.Opened += (_, _) => paste.IsEnabled = _clipboard != null;
         _list.ContextMenu = menu;
         _list.PreviewMouseRightButtonDown += (_, e) => { if (ItemsControl.ContainerFromElement(_list, (DependencyObject)e.OriginalSource) is ListBoxItem item) item.IsSelected = true; };
@@ -173,7 +173,7 @@ public sealed class ScriptEditorWindow : EditorWindow
 
     private void GoToLine()
     {
-        var prompt = new PromptWindow("Aller à la ligne", $"Numéro (1 à {_code.Editor.LineCount})", (_code.Editor.GetLineIndexFromCharacterIndex(_code.Editor.CaretIndex) + 1).ToString());
+        var prompt = new PromptWindow(L.T("Aller à la ligne"), L.F($"Numéro (1 à {_code.Editor.LineCount})"), (_code.Editor.GetLineIndexFromCharacterIndex(_code.Editor.CaretIndex) + 1).ToString());
         if (prompt.ShowFor(this) && int.TryParse(prompt.Value, out var line)) _code.GoTo(_code.Editor.GetCharacterIndexFromLineIndex(Math.Clamp(line, 1, _code.Editor.LineCount) - 1), 0);
     }
 
@@ -198,7 +198,7 @@ public sealed class ScriptEditorWindow : EditorWindow
             ? text.IndexOf(_find.Text, Math.Min(text.Length, editor.SelectionStart + editor.SelectionLength), Comparison)
             : editor.SelectionStart > 0 ? text.LastIndexOf(_find.Text, editor.SelectionStart - 1, Comparison) : -1;
         if (index < 0) index = direction > 0 ? text.IndexOf(_find.Text, Comparison) : text.LastIndexOf(_find.Text, Comparison); // reprend au début
-        if (index < 0) { FooterText.Text = $"« {_find.Text} » est introuvable dans cette section."; return false; }
+        if (index < 0) { FooterText.Text = L.F($"« {_find.Text} » est introuvable dans cette section."); return false; }
         _code.GoTo(index, _find.Text.Length);
         return true;
     }
@@ -218,7 +218,7 @@ public sealed class ScriptEditorWindow : EditorWindow
             _code.Editor.SelectAll();
             _code.Editor.SelectedText = Regex.Replace(_code.Code, Regex.Escape(_find.Text), _replace.Text.Replace("$", "$$"), options);
         }
-        FooterText.Text = $"{count} remplacement(s) dans cette section.";
+        FooterText.Text = L.F($"{count} remplacement(s) dans cette section.");
     }
 
     private void FindEverywhere()
@@ -238,12 +238,12 @@ public sealed class ScriptEditorWindow : EditorWindow
                 var start = code.LastIndexOf('\n', Math.Max(0, i - 1)) + 1;
                 var end = code.IndexOf('\n', i);
                 hits.Add((s, i));
-                results.Items.Add(new ListBoxItem { Content = new TextBlock { Text = $"{_scripts[s].Name}  ·  ligne {line} : {code[start..(end < 0 ? code.Length : end)].Trim()}", TextTrimming = TextTrimming.CharacterEllipsis }, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0) });
+                results.Items.Add(new ListBoxItem { Content = new TextBlock { Text = L.F($"{_scripts[s].Name}  ·  ligne {line} : {code[start..(end < 0 ? code.Length : end)].Trim()}"), TextTrimming = TextTrimming.CharacterEllipsis }, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0) });
             }
         }
-        if (hits.Count == 0) { FooterText.Text = $"« {_find.Text} » est introuvable dans tous les scripts."; return; }
+        if (hits.Count == 0) { FooterText.Text = L.F($"« {_find.Text} » est introuvable dans tous les scripts."); return; }
         results.SelectedIndex = 0;
-        var window = new ContentWindow($"{hits.Count} résultat(s) pour « {_find.Text} »", results, 760, 520, "Double-cliquez pour ouvrir.");
+        var window = new ContentWindow(L.F($"{hits.Count} résultat(s) pour « {_find.Text} »"), results, 760, 520, L.T("Double-cliquez pour ouvrir."));
         results.MouseDoubleClick += (_, _) => window.DialogResult = true;
         if (!window.ShowFor(this) || results.SelectedIndex < 0) return;
         var (section, index) = hits[results.SelectedIndex];
@@ -255,7 +255,7 @@ public sealed class ScriptEditorWindow : EditorWindow
     protected override bool Accept()
     {
         if (ScriptArchive.Stage(_root, _scripts)) _applied();
-        FooterText.Text = "Scripts appliqués. Ctrl+S dans la fenêtre principale les enregistre sur le disque.";
+        FooterText.Text = L.T("Scripts appliqués. Ctrl+S dans la fenêtre principale les enregistre sur le disque.");
         return true;
     }
 }

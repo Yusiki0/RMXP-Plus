@@ -31,7 +31,7 @@ public sealed class AssetList : DockPanel
         var search = Form.Search(_search);
         SetDock(search, Dock.Top);
         Children.Add(search);
-        var legend = Form.Muted("● projet   ○ RTP", new Thickness(2, 6, 0, 0));
+        var legend = Form.Muted(L.T("● projet   ○ RTP"), new Thickness(2, 6, 0, 0));
         SetDock(legend, Dock.Bottom);
         Children.Add(legend);
         VirtualizingPanel.SetIsVirtualizing(_list, true);
@@ -53,7 +53,7 @@ public sealed class AssetList : DockPanel
         {
             var dot = Form.Muted(item.Name.Length == 0 ? "" : item.IsProject ? "●" : "○", new Thickness(0, 0, 8, 0));
             dot.Width = 10;
-            _list.Items.Add(new ListBoxItem { Tag = item, Content = Form.Line(dot, new TextBlock { Text = item.Name.Length == 0 ? "(aucune)" : item.Name }), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0) });
+            _list.Items.Add(new ListBoxItem { Tag = item, Content = Form.Line(dot, new TextBlock { Text = item.Name.Length == 0 ? L.T("(aucune)") : item.Name }), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0) });
         }
         _list.SelectedItem = _list.Items.OfType<ListBoxItem>().FirstOrDefault(i => ((Item)i.Tag).Name.Equals(select, StringComparison.OrdinalIgnoreCase)) ?? _list.Items.OfType<ListBoxItem>().FirstOrDefault();
     }
@@ -72,13 +72,13 @@ public sealed class AssetPickerWindow : EditorWindow
 
     public static string FolderLabel(string folder) => folder switch
     {
-        "Animations" => "Animations", "Autotiles" => "Autotiles", "Battlebacks" => "Fonds de combat", "Battlers" => "Combattants", "Characters" => "Personnages",
-        "Fogs" => "Brouillards", "Gameovers" => "Écrans Game Over", "Icons" => "Icônes", "Panoramas" => "Panoramas", "Pictures" => "Images", "Tilesets" => "Tilesets",
-        "Titles" => "Écrans titre", "Transitions" => "Transitions", "Windowskins" => "Habillages de fenêtre", _ => folder
+        "Animations" => L.T("Animations"), "Autotiles" => L.T("Autotiles"), "Battlebacks" => L.T("Fonds de combat"), "Battlers" => L.T("Combattants"), "Characters" => L.T("Personnages"),
+        "Fogs" => L.T("Brouillards"), "Gameovers" => L.T("Écrans Game Over"), "Icons" => L.T("Icônes"), "Panoramas" => L.T("Panoramas"), "Pictures" => L.T("Images"), "Tilesets" => L.T("Tilesets"),
+        "Titles" => L.T("Écrans titre"), "Transitions" => L.T("Transitions"), "Windowskins" => L.T("Habillages de fenêtre"), _ => folder
     };
 
     public AssetPickerWindow(EditorContext context, string folder, string current, int? hue = null)
-        : base(FolderLabel(folder), $"Graphics\\{folder} — les ressources du projet passent avant celles du RTP.", 860, 620)
+        : base(FolderLabel(folder), L.F($"Graphics\\{folder} — les ressources du projet passent avant celles du RTP."), 860, 620)
     {
         _assets = new AssetList(context, folder, current);
         RenderOptions.SetBitmapScalingMode(_preview, BitmapScalingMode.NearestNeighbor);
@@ -96,7 +96,7 @@ public sealed class AssetPickerWindow : EditorWindow
             var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
             value.Width = 40; value.TextAlignment = TextAlignment.Right; value.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(value, Dock.Right);
-            var label = new TextBlock { Text = "Teinte", Width = 60, VerticalAlignment = VerticalAlignment.Center };
+            var label = new TextBlock { Text = L.T("Teinte"), Width = 60, VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(value);
             row.Children.Add(label);
             row.Children.Add(_hue);
@@ -115,7 +115,7 @@ public sealed class AssetPickerWindow : EditorWindow
     {
         var image = ImageStore.TryLoad(_assets.SelectedPath, SelectedHue);
         _preview.Source = image;
-        _details.Text = _assets.SelectedName.Length == 0 ? "Aucune image" : image == null ? $"{_assets.SelectedName} — fichier introuvable ou illisible" : $"{_assets.SelectedName} — {image.PixelWidth} × {image.PixelHeight}";
+        _details.Text = _assets.SelectedName.Length == 0 ? L.T("Aucune image") : image == null ? L.F($"{_assets.SelectedName} — fichier introuvable ou illisible") : $"{_assets.SelectedName} — {image.PixelWidth} × {image.PixelHeight}";
     }
 
     protected override bool Accept() => true;
@@ -142,12 +142,12 @@ public sealed class GraphicPickerWindow : EditorWindow
     public int BlendType { get; private set; }
 
     public GraphicPickerWindow(EditorContext context, string name, int hue, int direction, int pattern, int opacity = 255, int blend = 0, int tileId = 0, bool allowTile = true, bool allowOpacity = true)
-        : base("Apparence", "Cliquez sur une pose pour choisir la direction et le motif de départ.", 940, 640)
+        : base(L.T("Apparence"), L.T("Cliquez sur une pose pour choisir la direction et le motif de départ."), 940, 640)
     {
         (_direction, _pattern, _tileId, Opacity, BlendType) = (direction == 0 ? 2 : direction, pattern, tileId, opacity, blend);
         _hue.Value = hue;
         _assets = new AssetList(context, "Characters", name);
-        _useTile = new CheckBox { Content = "Tuile du tileset", IsChecked = tileId >= 384, IsEnabled = allowTile && context.Tileset != null, Margin = new Thickness(0, 0, 0, 8) };
+        _useTile = new CheckBox { Content = L.T("Tuile du tileset"), IsChecked = tileId >= 384, IsEnabled = allowTile && context.Tileset != null, Margin = new Thickness(0, 0, 0, 8) };
         if (allowTile && context.Tileset != null)
         {
             var tiles = new TilesetView(32, showAutotiles: false) { MultiSelect = false };
@@ -164,7 +164,7 @@ public sealed class GraphicPickerWindow : EditorWindow
         blendCombo.SelectionChanged += (_, _) => BlendType = blendCombo.SelectedIndex;
         var hueText = Form.Muted($"{hue}°");
         _hue.ValueChanged += (_, _) => { hueText.Text = $"{Hue}°"; Refresh(); };
-        var options = Form.Stack(_useTile, Form.Field("Teinte", Form.Stack(_hue, hueText)), allowOpacity ? Form.Field("Opacité", opacityBox) : null, allowOpacity ? Form.Field("Mode de fusion", blendCombo) : null);
+        var options = Form.Stack(_useTile, Form.Field(L.T("Teinte"), Form.Stack(_hue, hueText)), allowOpacity ? Form.Field(L.T("Opacité"), opacityBox) : null, allowOpacity ? Form.Field(L.T("Mode de fusion"), blendCombo) : null);
 
         var frame = new Border { Background = Form.Checkerboard, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Padding = new Thickness(8), Child = _host };
         frame.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
@@ -181,14 +181,14 @@ public sealed class GraphicPickerWindow : EditorWindow
         if (tile) { _host.Content = _tileScroll; return; }
         var charset = ImageStore.TryLoad(_assets.SelectedPath, Hue);
         _frames.Children.Clear();
-        if (charset == null) { _host.Content = Form.Muted(_assets.SelectedName.Length == 0 ? "Sans apparence" : "Fichier introuvable ou illisible"); return; }
+        if (charset == null) { _host.Content = Form.Muted(_assets.SelectedName.Length == 0 ? L.T("Sans apparence") : L.T("Fichier introuvable ou illisible")); return; }
         foreach (var direction in Directions)
             for (var pattern = 0; pattern < 4; pattern++)
             {
                 var (d, p) = (direction, pattern);
                 var image = new Image { Source = ImageStore.CharacterFrame(charset, d, p), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Opacity = Math.Max(0.1, Opacity / 255.0) };
                 RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
-                var button = new Button { Content = image, Width = Math.Min(110, charset.PixelWidth / 4 + 26), Height = Math.Min(116, charset.PixelHeight / 4 + 22), Padding = new Thickness(3), Margin = new Thickness(2), ToolTip = $"{CommandSummary.Direction(d)}, motif {p + 1}" };
+                var button = new Button { Content = image, Width = Math.Min(110, charset.PixelWidth / 4 + 26), Height = Math.Min(116, charset.PixelHeight / 4 + 22), Padding = new Thickness(3), Margin = new Thickness(2), ToolTip = L.F($"{CommandSummary.Direction(d)}, motif {p + 1}") };
                 if ((d, p) == (_direction, _pattern)) { button.SetResourceReference(BorderBrushProperty, "AccentBrush"); button.SetResourceReference(BackgroundProperty, "SelectionBrush"); button.BorderThickness = new Thickness(2); }
                 button.Click += (_, _) => { (_direction, _pattern) = (d, p); Refresh(); };
                 _frames.Children.Add(button);

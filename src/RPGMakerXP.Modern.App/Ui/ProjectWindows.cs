@@ -16,7 +16,7 @@ public sealed class NewProjectWindow : EditorWindow
     private readonly TextBox _folder = new() { MinHeight = 30 }, _title = new() { MinHeight = 30 }, _location = new() { MinHeight = 30 };
     public string? CreatedPath { get; private set; }
 
-    public NewProjectWindow() : base("Nouveau projet", "Le projet reçoit la base de données et les scripts fournis avec RPG Maker XP.", 620, 400, accept: "Créer")
+    public NewProjectWindow() : base(L.T("Nouveau projet"), L.T("Le projet reçoit la base de données et les scripts fournis avec RPG Maker XP."), 620, 400, accept: L.T("Créer"))
     {
         var parent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RPGXP");
         var number = 1;
@@ -26,8 +26,8 @@ public sealed class NewProjectWindow : EditorWindow
         var linked = true;
         _title.TextChanged += (_, _) => { if (_title.IsKeyboardFocused) linked = false; };
         _folder.TextChanged += (_, _) => { if (linked) _title.Text = _folder.Text; };
-        var browse = Form.Button("Parcourir…", () => { var dialog = new OpenFolderDialog { Title = "Emplacement du projet" }; if (dialog.ShowDialog(this) == true) _location.Text = dialog.FolderName; });
-        Body = Form.Stack(Form.Field("Nom du dossier", _folder), Form.Field("Titre du jeu", _title), Form.Field("Emplacement", Form.Columns([1, 0], _location, browse)));
+        var browse = Form.Button(L.T("Parcourir…"), () => { var dialog = new OpenFolderDialog { Title = L.T("Emplacement du projet") }; if (dialog.ShowDialog(this) == true) _location.Text = dialog.FolderName; });
+        Body = Form.Stack(Form.Field(L.T("Nom du dossier"), _folder), Form.Field(L.T("Titre du jeu"), _title), Form.Field(L.T("Emplacement"), Form.Columns([1, 0], _location, browse)));
         Loaded += (_, _) => { _folder.Focus(); _folder.SelectAll(); };
     }
 
@@ -41,17 +41,17 @@ public sealed class NewProjectWindow : EditorWindow
     protected override bool Accept()
     {
         var name = _folder.Text.Trim();
-        if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new ArgumentException("Le nom du dossier est vide ou contient un caractère interdit.");
-        if (!Path.IsPathFullyQualified(_location.Text)) throw new ArgumentException("Indiquez un emplacement complet, par exemple C:\\Jeux.");
+        if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new ArgumentException(L.T("Le nom du dossier est vide ou contient un caractère interdit."));
+        if (!Path.IsPathFullyQualified(_location.Text)) throw new ArgumentException(L.T("Indiquez un emplacement complet, par exemple C:\\Jeux."));
         var target = Path.Combine(_location.Text, name);
-        if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any()) throw new ArgumentException($"Le dossier « {target} » existe déjà et n'est pas vide.");
+        if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any()) throw new ArgumentException(L.F($"Le dossier « {target} » existe déjà et n'est pas vide."));
         var template = FindTemplate();
         if (template == null)
         {
-            var dialog = new OpenFolderDialog { Title = "Installation introuvable : choisissez le dossier « RPG Maker XP »" };
+            var dialog = new OpenFolderDialog { Title = L.T("Installation introuvable : choisissez le dossier « RPG Maker XP »") };
             if (dialog.ShowDialog(this) != true) return false;
             template = Path.Combine(dialog.FolderName, "System");
-            if (!File.Exists(Path.Combine(template, "Data", "Scripts.rxdata"))) throw new ArgumentException("Ce dossier ne contient pas System\\Data\\Scripts.rxdata.");
+            if (!File.Exists(Path.Combine(template, "Data", "Scripts.rxdata"))) throw new ArgumentException(L.T("Ce dossier ne contient pas System\\Data\\Scripts.rxdata."));
         }
         ProjectFactory.Create(target, _title.Text.Trim(), template);
         CreatedPath = target;
@@ -63,7 +63,7 @@ public sealed class NewProjectWindow : EditorWindow
 public sealed class AutotileWindow : EditorWindow
 {
     public int SelectedTile { get; private set; }
-    public AutotileWindow(TilesetData tileset, AssetResolver resolver, int family) : base("Formes de l'autotile", "La forme choisie se pose telle quelle, sans raccord automatique.", 480, 470)
+    public AutotileWindow(TilesetData tileset, AssetResolver resolver, int family) : base(L.T("Formes de l'autotile"), L.T("La forme choisie se pose telle quelle, sans raccord automatique."), 480, 470)
     {
         SelectedTile = family;
         var atlas = Rendering.TileAtlas.For(tileset, resolver);

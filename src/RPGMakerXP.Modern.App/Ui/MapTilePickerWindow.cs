@@ -18,8 +18,8 @@ public sealed class MapTilePickerWindow : EditorWindow
     public int SelectedX { get; private set; }
     public int SelectedY { get; private set; }
 
-    public MapTilePickerWindow(EditorContext context, int mapId, int x, int y, bool allMaps = true, string title = "Destination")
-        : base(title, "Cliquez sur la case voulue. Molette : défiler · Ctrl + molette : zoomer · clic du milieu : déplacer la vue.", 1080, 740)
+    public MapTilePickerWindow(EditorContext context, int mapId, int x, int y, bool allMaps = true, string? title = null)
+        : base(title ?? L.T("Destination"), L.T("Cliquez sur la case voulue. Molette : défiler · Ctrl + molette : zoomer · clic du milieu : déplacer la vue."), 1080, 740)
     {
         _context = context;
         (SelectedMapId, SelectedX, SelectedY) = (mapId, x, y);
@@ -57,7 +57,7 @@ public sealed class MapTilePickerWindow : EditorWindow
         {
             _canvas.UnloadMap();
             SelectedMapId = 0;
-            FooterText.Text = $"Carte illisible : {ex.Message}";
+            FooterText.Text = L.F($"Carte illisible : {ex.Message}");
         }
     }
 
@@ -65,8 +65,8 @@ public sealed class MapTilePickerWindow : EditorWindow
     {
         (SelectedX, SelectedY) = (x, y);
         _canvas.Select(x, y);
-        FooterText.Text = $"{_context.Names.Maps.GetValueOrDefault(SelectedMapId, $"Carte {SelectedMapId:D3}")}   X : {x}   Y : {y}";
+        FooterText.Text = $"{_context.Names.Maps.GetValueOrDefault(SelectedMapId, L.F($"Carte {SelectedMapId:D3}"))}   X : {x}   Y : {y}";
     }
 
-    protected override bool Accept() => SelectedMapId > 0 ? true : throw new ArgumentException("Choisissez une carte.");
+    protected override bool Accept() => SelectedMapId > 0 ? true : throw new ArgumentException(L.T("Choisissez une carte."));
 }

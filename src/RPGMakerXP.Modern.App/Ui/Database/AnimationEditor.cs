@@ -41,9 +41,9 @@ public sealed class AnimationEditor : DockPanel
         SyncFrames();
 
         var frames = Form.Number(R("frame_max"), 1, 200, 80, () => { SyncFrames(); FillFrames(); });
-        var top = Form.Columns([1.2, 1.4, 1, 0], Form.Field("Nom", EntryTab.NameField(window, animation)),
-            Form.Field("Planche", Form.Asset(R("animation_name"), c, "Animations", R("animation_hue"), changed: () => { LoadSheet(); Draw(); })),
-            Form.Field("Position", Form.Combo(R("position"), ["Haut", "Milieu", "Bas", "Écran"], changed: Draw)), Form.Field("Images", frames));
+        var top = Form.Columns([1.2, 1.4, 1, 0], Form.Field(L.T("Nom"), EntryTab.NameField(window, animation)),
+            Form.Field(L.T("Planche"), Form.Asset(R("animation_name"), c, "Animations", R("animation_hue"), changed: () => { LoadSheet(); Draw(); })),
+            Form.Field(L.T("Position"), Form.Combo(R("position"), [L.T("Haut", "position"), L.T("Milieu"), L.T("Bas", "position"), L.T("Écran")], changed: Draw)), Form.Field(L.T("Images", "animation"), frames));
         top.Margin = new Thickness(0, 0, 0, 10);
         SetDock(top, Dock.Top);
         Children.Add(top);
@@ -52,7 +52,7 @@ public sealed class AnimationEditor : DockPanel
         var timings = new ObjectList(animation.Arr("timings"), TimingText, 122, () => { var t = RpgFactory.AnimationTiming(); t.Set("frame", _frame); return t; }, EditTiming,
             () => animation.Arr("timings").Elements.Sort((a, b) => a.Int("frame").CompareTo(b.Int("frame"))));
         var sheetScroll = new ScrollViewer { Content = _sheet, Height = 168, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Form.Checkerboard };
-        var bottom = Form.Columns([1.5, 1], Form.Group("Planche (cliquez un motif, puis cliquez dans la scène)", sheetScroll), Form.Group("Sons et flashs", timings));
+        var bottom = Form.Columns([1.5, 1], Form.Group(L.T("Planche (cliquez un motif, puis cliquez dans la scène)"), sheetScroll), Form.Group(L.T("Sons et flashs"), timings));
         bottom.Margin = new Thickness(0, 10, 0, 0);
         SetDock(bottom, Dock.Bottom);
         Children.Add(bottom);
@@ -61,9 +61,9 @@ public sealed class AnimationEditor : DockPanel
         var tools = new WrapPanel();
         foreach (var button in new[]
                  {
-                     Form.Button("▶ Lire", Play, "Lire l'animation avec ses sons"), Form.Button("Image précédente", PastePrevious, "Recopier l'image précédente dans celle-ci"),
-                     Form.Button("Copier", () => _frameClipboard = [Cells(_frame)]), Form.Button("Coller", PasteFrame), Form.Button("Vider", () => { Store(_frame, [], 0); _cell = -1; Draw(); }),
-                     Form.Button("Interpoler…", Tween, "Calculer les images intermédiaires"), Form.Button("Modifier en série…", Batch, "Changer une valeur sur plusieurs images")
+                     Form.Button(L.T("▶ Lire"), Play, L.T("Lire l'animation avec ses sons")), Form.Button(L.T("Image précédente"), PastePrevious, L.T("Recopier l'image précédente dans celle-ci")),
+                     Form.Button(L.T("Copier"), () => _frameClipboard = [Cells(_frame)]), Form.Button(L.T("Coller"), PasteFrame), Form.Button(L.T("Vider"), () => { Store(_frame, [], 0); _cell = -1; Draw(); }),
+                     Form.Button(L.T("Interpoler…"), Tween, L.T("Calculer les images intermédiaires")), Form.Button(L.T("Modifier en série…"), Batch, L.T("Changer une valeur sur plusieurs images"))
                  })
         {
             button.Margin = new Thickness(0, 0, 6, 6);
@@ -142,12 +142,12 @@ public sealed class AnimationEditor : DockPanel
         for (var i = 0; i < PatternCount; i++)
         {
             var index = i;
-            var button = new RadioButton { Content = new Image { Source = CellImage(i), Width = 62, Height = 62 }, GroupName = "AnimationSheet", IsChecked = i == _sheetPattern, ToolTip = $"Motif {i + 1}", Padding = new Thickness(2) };
+            var button = new RadioButton { Content = new Image { Source = CellImage(i), Width = 62, Height = 62 }, GroupName = "AnimationSheet", IsChecked = i == _sheetPattern, ToolTip = L.F($"Motif {i + 1}"), Padding = new Thickness(2) };
             button.SetResourceReference(StyleProperty, "ToolToggleStyle");
             button.Checked += (_, _) => _sheetPattern = index;
             _sheet.Children.Add(button);
         }
-        if (_image == null) _sheet.Children.Add(Form.Muted(_animation.Str("animation_name").Length == 0 ? "Choisissez une planche pour placer des cellules." : "Planche introuvable.", new Thickness(8)));
+        if (_image == null) _sheet.Children.Add(Form.Muted(_animation.Str("animation_name").Length == 0 ? L.T("Choisissez une planche pour placer des cellules.") : L.T("Planche introuvable."), new Thickness(8)));
         SoundPlayer.Preload(_animation.Arr("timings").Elements.Select(t => c.Resolver.ResolveAudio("SE", t.Obj("se").Str("name"))));
     }
     private int PatternCount => _image == null ? 0 : _image.PixelWidth / 192 * (_image.PixelHeight / 192);
@@ -197,17 +197,17 @@ public sealed class AnimationEditor : DockPanel
         var cells = Cells(_frame);
         if (_cell < 0 || _cell >= cells.Length / 8)
         {
-            _cellPanel.Content = Form.Muted($"Image {_frame + 1} · {cells.Length / 8} cellule(s).\nCliquez une cellule pour la régler, ou un endroit vide pour en ajouter une. Suppr : retirer. Flèches : déplacer d'un pixel.");
+            _cellPanel.Content = Form.Muted(L.F($"Image {_frame + 1} · {cells.Length / 8} cellule(s).\nCliquez une cellule pour la régler, ou un endroit vide pour en ajouter une. Suppr : retirer. Flèches : déplacer d'un pixel."));
             return;
         }
         Ref V(int k) => new(() => new RubyFixnum(Cells(_frame)[_cell * 8 + k]), v => { var edited = Cells(_frame); edited[_cell * 8 + k] = (short)v.AsInt(); Store(_frame, edited, edited.Length / 8); Draw(); });
         // Le motif est présenté à partir de 1, comme sur la planche.
         var pattern = new Ref(() => new RubyFixnum(V(Pattern).Int + 1), v => V(Pattern).Int = v.AsInt() - 1);
-        _cellPanel.Content = Form.Group($"Cellule {_cell + 1}", Form.Stack(Form.Fields(2,
-                Form.Field("Motif", Form.Number(pattern, 1, Math.Max(1, PatternCount))), Form.Field("Opacité", Form.Number(V(Opacity_), 0, 255)), Form.Field("X", Form.Number(V(X), -320, 320)), Form.Field("Y", Form.Number(V(Y), -240, 240)),
-                Form.Field("Zoom %", Form.Number(V(Zoom), 20, 800)), Form.Field("Angle", Form.Number(V(Angle), 0, 360))),
-            Form.Field("Fusion", Form.Combo(V(Blend), CommandSummary.BlendTypes)), Form.Check("Miroir horizontal", new Ref(() => RpgFactory.B(V(Mirror).Int == 1), v => V(Mirror).Int = v.AsBool() ? 1 : 0)),
-            Form.Button("Retirer la cellule", RemoveCell)));
+        _cellPanel.Content = Form.Group(L.F($"Cellule {_cell + 1}"), Form.Stack(Form.Fields(2,
+                Form.Field(L.T("Motif"), Form.Number(pattern, 1, Math.Max(1, PatternCount))), Form.Field(L.T("Opacité"), Form.Number(V(Opacity_), 0, 255)), Form.Field("X", Form.Number(V(X), -320, 320)), Form.Field("Y", Form.Number(V(Y), -240, 240)),
+                Form.Field("Zoom %", Form.Number(V(Zoom), 20, 800)), Form.Field(L.T("Angle"), Form.Number(V(Angle), 0, 360))),
+            Form.Field(L.T("Fusion"), Form.Combo(V(Blend), CommandSummary.BlendTypes)), Form.Check(L.T("Miroir horizontal"), new Ref(() => RpgFactory.B(V(Mirror).Int == 1), v => V(Mirror).Int = v.AsBool() ? 1 : 0)),
+            Form.Button(L.T("Retirer la cellule"), RemoveCell)));
     }
 
     // ---- Souris et clavier ----
@@ -301,15 +301,15 @@ public sealed class AnimationEditor : DockPanel
         Draw();
     }
 
-    private static readonly string[] BatchFields = ["Motif", "X", "Y", "Zoom %", "Angle", "Miroir", "Opacité", "Fusion"];
+    private static string[] BatchFields => [L.T("Motif"), "X", "Y", "Zoom %", L.T("Angle"), L.T("Miroir"), L.T("Opacité"), L.T("Fusion")];
     private void Tween()
     {
         var o = RpgFactory.Ints(1, FrameMax, 1, 16);
         var transform = RpgFactory.A(RubyBool.True, RubyBool.True, RubyBool.True);
         var body = Form.Stack(
-            Form.Fields(4, Form.Field("De l'image", Form.Number(Ref.At(o.Elements, 0), 1, FrameMax, 74)), Form.Field("à", Form.Number(Ref.At(o.Elements, 1), 1, FrameMax, 74)), Form.Field("Cellules", Form.Number(Ref.At(o.Elements, 2), 1, 16, 74)), Form.Field("à", Form.Number(Ref.At(o.Elements, 3), 1, 16, 74))),
-            Form.Group("Valeurs interpolées", Form.Stack(Form.Check("Motif", Ref.At(transform.Elements, 0)), Form.Check("Position, zoom et angle", Ref.At(transform.Elements, 1)), Form.Check("Opacité et fusion", Ref.At(transform.Elements, 2)))));
-        if (!new ContentWindow("Interpolation", body, 460, 380, "Calcule les images situées entre la première et la dernière.").ShowFor(_window)) return;
+            Form.Fields(4, Form.Field(L.T("De l'image"), Form.Number(Ref.At(o.Elements, 0), 1, FrameMax, 74)), Form.Field(L.T("à"), Form.Number(Ref.At(o.Elements, 1), 1, FrameMax, 74)), Form.Field(L.T("Cellules"), Form.Number(Ref.At(o.Elements, 2), 1, 16, 74)), Form.Field(L.T("à"), Form.Number(Ref.At(o.Elements, 3), 1, 16, 74))),
+            Form.Group(L.T("Valeurs interpolées"), Form.Stack(Form.Check(L.T("Motif"), Ref.At(transform.Elements, 0)), Form.Check(L.T("Position, zoom et angle"), Ref.At(transform.Elements, 1)), Form.Check(L.T("Opacité et fusion"), Ref.At(transform.Elements, 2)))));
+        if (!new ContentWindow(L.T("Interpolation"), body, 460, 380, L.T("Calcule les images situées entre la première et la dernière.")).ShowFor(_window)) return;
         int from = o[0].AsInt() - 1, to = o[1].AsInt() - 1;
         if (to - from < 2) return;
         short[] a = Cells(from), b = Cells(to);
@@ -337,9 +337,9 @@ public sealed class AnimationEditor : DockPanel
     {
         var o = RpgFactory.Ints(1, FrameMax, 1, 16, 6, 0, 255);
         var body = Form.Stack(
-            Form.Fields(4, Form.Field("De l'image", Form.Number(Ref.At(o.Elements, 0), 1, FrameMax, 74)), Form.Field("à", Form.Number(Ref.At(o.Elements, 1), 1, FrameMax, 74)), Form.Field("Cellules", Form.Number(Ref.At(o.Elements, 2), 1, 16, 74)), Form.Field("à", Form.Number(Ref.At(o.Elements, 3), 1, 16, 74))),
-            Form.Fields(3, Form.Field("Valeur", Form.Combo(Ref.At(o.Elements, 4), BatchFields)), Form.Field("Opération", Form.Combo(Ref.At(o.Elements, 5), ["Fixer à", "Ajouter"])), Form.Field("Nombre", Form.Number(Ref.At(o.Elements, 6), -999, 999))));
-        if (!new ContentWindow("Modifier en série", body, 480, 330).ShowFor(_window)) return;
+            Form.Fields(4, Form.Field(L.T("De l'image"), Form.Number(Ref.At(o.Elements, 0), 1, FrameMax, 74)), Form.Field(L.T("à"), Form.Number(Ref.At(o.Elements, 1), 1, FrameMax, 74)), Form.Field(L.T("Cellules"), Form.Number(Ref.At(o.Elements, 2), 1, 16, 74)), Form.Field(L.T("à"), Form.Number(Ref.At(o.Elements, 3), 1, 16, 74))),
+            Form.Fields(3, Form.Field(L.T("Valeur"), Form.Combo(Ref.At(o.Elements, 4), BatchFields)), Form.Field(L.T("Opération"), Form.Combo(Ref.At(o.Elements, 5), [L.T("Fixer à"), L.T("Ajouter")])), Form.Field(L.T("Nombre"), Form.Number(Ref.At(o.Elements, 6), -999, 999))));
+        if (!new ContentWindow(L.T("Modifier en série"), body, 480, 330).ShowFor(_window)) return;
         var k = o[4].AsInt();
         (int Min, int Max) range = k switch { Pattern => (0, Math.Max(0, PatternCount - 1)), X => (-320, 320), Y => (-240, 240), Zoom => (20, 800), Angle => (0, 360), Mirror => (0, 1), Opacity_ => (0, 255), _ => (0, 2) };
         var amount = o[6].AsInt() - (k == Pattern && o[5].AsInt() == 0 ? 1 : 0);
@@ -357,8 +357,8 @@ public sealed class AnimationEditor : DockPanel
     private static string TimingText(RubyValue t)
     {
         var se = t.Obj("se").Str("name");
-        var flash = t.Int("flash_scope") switch { 1 => " · flash cible", 2 => " · flash écran", 3 => " · cible masquée", _ => "" };
-        return $"#{t.Int("frame") + 1:D3}  {(se.Length > 0 ? se : "(aucun son)")}{flash}{t.Int("condition") switch { 1 => " · si touché", 2 => " · si raté", _ => "" }}";
+        var flash = t.Int("flash_scope") switch { 1 => L.T(" · flash cible"), 2 => L.T(" · flash écran"), 3 => L.T(" · cible masquée"), _ => "" };
+        return $"#{t.Int("frame") + 1:D3}  {(se.Length > 0 ? se : L.T("(aucun son)"))}{flash}{t.Int("condition") switch { 1 => L.T(" · si touché"), 2 => L.T(" · si raté"), _ => "" }}";
     }
 
     private bool EditTiming(RubyObject t, Window? owner)
@@ -367,9 +367,9 @@ public sealed class AnimationEditor : DockPanel
         var frame = new Ref(() => new RubyFixnum(R("frame").Int + 1), v => R("frame").Int = v.AsInt() - 1);
         var color = Form.ColorSliders(R("flash_color"));
         color.IsEnabled = R("flash_scope").Int is 1 or 2;
-        var body = Form.Stack(Form.Columns([1, 2.4, 1.6], Form.Field("Image", Form.Number(frame, 1, FrameMax)), Form.Field("Son (SE)", Form.Audio(R("se"), _window.Context, "SE")), Form.Field("Condition", Form.Combo(R("condition"), ["Aucune", "Si touché", "Si raté"]))),
-            Form.Group("Flash", Form.Stack(Form.Radios(R("flash_scope"), () => color.IsEnabled = R("flash_scope").Int is 1 or 2, "Aucun", "Cible", "Écran", "Masquer la cible"), color, Form.Field("Durée en frames", Form.Number(R("flash_duration"), 1, 200)))));
-        return new ContentWindow("Son et flash", body, 620, 540).ShowFor(owner);
+        var body = Form.Stack(Form.Columns([1, 2.4, 1.6], Form.Field(L.T("Image", "animation"), Form.Number(frame, 1, FrameMax)), Form.Field(L.T("Son (SE)"), Form.Audio(R("se"), _window.Context, "SE")), Form.Field(L.T("Condition"), Form.Combo(R("condition"), [L.T("Aucune"), L.T("Si touché"), L.T("Si raté")]))),
+            Form.Group(L.T("Flash"), Form.Stack(Form.Radios(R("flash_scope"), () => color.IsEnabled = R("flash_scope").Int is 1 or 2, L.T("Aucun"), L.T("Cible"), L.T("Écran"), L.T("Masquer la cible")), color, Form.Field(L.T("Durée en frames"), Form.Number(R("flash_duration"), 1, 200)))));
+        return new ContentWindow(L.T("Son et flash"), body, 620, 540).ShowFor(owner);
     }
 
     private void Play()

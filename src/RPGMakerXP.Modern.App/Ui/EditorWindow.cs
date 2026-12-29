@@ -10,10 +10,10 @@ public abstract class EditorWindow : Window
 {
     private readonly ContentControl _body = new() { Focusable = false };
     private readonly StackPanel _footer = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-    protected TextBlock FooterText { get; } = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11 };
+    protected TextBlock FooterText { get; } = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 };
     protected Button AcceptButton { get; }
 
-    protected EditorWindow(string title, string? hint, double width, double height, bool canApply = false, string accept = "Valider", bool showCancel = true)
+    protected EditorWindow(string title, string? hint, double width, double height, bool canApply = false, string? accept = null, bool showCancel = true)
     {
         Title = title;
         Width = width;
@@ -27,24 +27,26 @@ public abstract class EditorWindow : Window
         SetResourceReference(BackgroundProperty, "WindowBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
         SetResourceReference(FontFamilyProperty, "OutfitFont");
+        UseLayoutRounding = true;
         FontSize = 13;
-        FontWeight = FontWeights.Medium;
-        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+        FontWeight = FontWeights.Normal;
         FooterText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
 
         var root = new DockPanel { Margin = new Thickness(16) };
-        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-        header.Children.Add(new TextBlock { Text = title, FontSize = 19, FontWeight = FontWeights.SemiBold });
-        if (hint != null) header.Children.Add(Form.Muted(hint, new Thickness(0, 4, 0, 0)));
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
+        if (hint != null)
+        {
+            var header = Form.Muted(hint, new Thickness(0, 0, 0, 12));
+            header.FontSize = 13;
+            DockPanel.SetDock(header, Dock.Top);
+            root.Children.Add(header);
+        }
 
-        AcceptButton = new Button { Content = accept, MinWidth = 96, IsDefault = true };
+        AcceptButton = new Button { Content = accept ?? L.T("Valider"), MinWidth = 96, IsDefault = true };
         AcceptButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
         AcceptButton.Click += (_, _) => { if (TryAccept()) Finish(true); };
-        if (showCancel) AddFooterButton("Annuler", () => Finish(false)).IsCancel = true;
+        if (showCancel) AddFooterButton(L.T("Annuler"), () => Finish(false)).IsCancel = true;
         else AcceptButton.IsCancel = true;
-        if (canApply) AddFooterButton("Appliquer", () => TryAccept());
+        if (canApply) AddFooterButton(L.T("Appliquer"), () => TryAccept());
         _footer.Children.Add(AcceptButton);
 
         var bottom = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };

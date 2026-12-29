@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Media;
 
 namespace RPGMakerXP.Modern.Controls;
 
@@ -40,28 +39,24 @@ public sealed class RubySyntaxTextBlock : TextBlock
             if (match.Index > position)
                 Inlines.Add(new Run(code[position..match.Index]));
 
-            var brush = match.Groups["comment"].Success ? Brush("#7F8C98")
-                : match.Groups["string"].Success ? Brush("#AFC19F")
-                : match.Groups["symbol"].Success ? Brush("#C4AA80")
-                : match.Groups["global"].Success ? Brush("#8FB8C4")
-                : match.Groups["keyword"].Success ? Brush("#B6A5C9")
-                : match.Groups["gameMethod"].Success ? Brush("#93B4C4")
-                : match.Groups["constant"].Success ? Brush("#98AFC9")
-                : match.Groups["number"].Success ? Brush("#C99785")
-                : Brush("#D2DAE3");
+            // Mêmes couleurs que l'éditeur de scripts, dans les deux thèmes.
+            var color = match.Groups["comment"].Success ? "ThemeColor71C69A"
+                : match.Groups["string"].Success ? "ThemeColorD9A95D"
+                : match.Groups["symbol"].Success ? "ThemeColorD9A95D"
+                : match.Groups["global"].Success ? "ThemeColorD8B4FE"
+                : match.Groups["keyword"].Success ? "ThemeColor82AAFF"
+                : match.Groups["gameMethod"].Success ? "ThemeColor7DD3FC"
+                : match.Groups["constant"].Success ? "ThemeColor7DD3FC"
+                : match.Groups["number"].Success ? "ThemeColorF472B6"
+                : "TextBrush";
 
-            Inlines.Add(new Run(match.Value) { Foreground = brush });
+            var run = new Run(match.Value);
+            run.SetResourceReference(TextElement.ForegroundProperty, color);
+            Inlines.Add(run);
             position = match.Index + match.Length;
         }
 
         if (position < code.Length)
             Inlines.Add(new Run(code[position..]));
-    }
-
-    private static Brush Brush(string color)
-    {
-        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
-        brush.Freeze();
-        return brush;
     }
 }

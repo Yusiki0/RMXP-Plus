@@ -26,7 +26,7 @@ public sealed class RubyMarshalReader
     {
         _data = data ?? throw new ArgumentNullException(nameof(data));
         if (_data.Length > MaxFileSize)
-            throw new RubyMarshalException($"Le fichier dépasse la taille maximale autorisée ({MaxFileSize} octets).");
+            throw new RubyMarshalException(L.F($"Le fichier dépasse la taille maximale autorisée ({MaxFileSize} octets)."));
     }
 
     public static RubyValue Read(byte[] data)
@@ -43,7 +43,7 @@ public sealed class RubyMarshalReader
         _objects.Clear();
 
         if (ReadByte() != 4 || ReadByte() != 8)
-            throw new RubyMarshalException("En-tête Ruby Marshal invalide : 04 08 attendu.");
+            throw new RubyMarshalException(L.T("En-tête Ruby Marshal invalide : 04 08 attendu."));
 
         return ReadValue(0);
     }
@@ -51,10 +51,10 @@ public sealed class RubyMarshalReader
     private RubyValue ReadValue(int depth)
     {
         if (depth > MaxDepth)
-            throw new RubyMarshalException($"Profondeur maximale d'imbrication dépassée ({MaxDepth}).");
+            throw new RubyMarshalException(L.F($"Profondeur maximale d'imbrication dépassée ({MaxDepth})."));
 
         if (++_totalEntries > MaxEntries)
-            throw new RubyMarshalException($"Nombre maximal d'éléments dépassé ({MaxEntries}).");
+            throw new RubyMarshalException(L.F($"Nombre maximal d'éléments dépassé ({MaxEntries})."));
 
         var tagByte = ReadByte();
         var tag = (char)tagByte;
@@ -121,13 +121,13 @@ public sealed class RubyMarshalReader
                 return ReadClassOrModule(tag);
 
             default:
-                throw new RubyMarshalException($"Tag Ruby Marshal inconnu ou non supporté : '{(char)tagByte}' (0x{tagByte:X2}) à la position {_position - 1}.");
+                throw new RubyMarshalException(L.F($"Tag Ruby Marshal inconnu ou non supporté : '{(char)tagByte}' (0x{tagByte:X2}) à la position {_position - 1}."));
         }
     }
 
     private string ReadSymbolString()
     {
-        var length = ReadLength("symbole");
+        var length = ReadLength(L.T("symbole"));
         var bytes = ReadBytes(length);
         var sym = Encoding.Latin1.GetString(bytes);
         _symbols.Add(sym);
@@ -138,7 +138,7 @@ public sealed class RubyMarshalReader
     {
         var index = (int)ReadFixnum();
         if (index < 0 || index >= _symbols.Count)
-            throw new RubyMarshalException($"Référence de symbole hors limites : index {index}, taille de la table {_symbols.Count}.");
+            throw new RubyMarshalException(L.F($"Référence de symbole hors limites : index {index}, taille de la table {_symbols.Count}."));
         return _symbols[index];
     }
 
@@ -146,13 +146,13 @@ public sealed class RubyMarshalReader
     {
         var index = (int)ReadFixnum();
         if (index < 0 || index >= _objects.Count)
-            throw new RubyMarshalException($"Référence d'objet hors limites : index {index}, taille de la table {_objects.Count}.");
+            throw new RubyMarshalException(L.F($"Référence d'objet hors limites : index {index}, taille de la table {_objects.Count}."));
         return _objects[index];
     }
 
     private RubyString ReadString()
     {
-        var length = ReadLength("chaîne");
+        var length = ReadLength(L.T("chaîne"));
         var bytes = ReadBytes(length);
         var result = new RubyString(bytes);
         _objects.Add(result);
@@ -164,7 +164,7 @@ public sealed class RubyMarshalReader
         var array = new RubyArray();
         _objects.Add(array);
 
-        var count = ReadLength("tableau");
+        var count = ReadLength(L.T("tableau"));
         for (var i = 0; i < count; i++)
         {
             array.Elements.Add(ReadValue(depth + 1));
@@ -177,7 +177,7 @@ public sealed class RubyMarshalReader
         var hash = new RubyHash();
         _objects.Add(hash);
 
-        var count = ReadLength("hachage");
+        var count = ReadLength(L.T("hachage"));
         for (var i = 0; i < count; i++)
         {
             var key = ReadValue(depth + 1);
@@ -199,7 +199,7 @@ public sealed class RubyMarshalReader
         var obj = new RubyObject(className);
         _objects.Add(obj);
 
-        var ivarCount = ReadLength("variables d'instance");
+        var ivarCount = ReadLength(L.T("variables d'instance"));
         for (var i = 0; i < ivarCount; i++)
         {
             var varName = ReadSymbolName();
@@ -213,7 +213,7 @@ public sealed class RubyMarshalReader
     private RubyUserDefined ReadUserDefined()
     {
         var className = ReadSymbolName();
-        var dataLength = ReadLength("données personnalisées");
+        var dataLength = ReadLength(L.T("données personnalisées"));
         var dataBytes = ReadBytes(dataLength);
 
         var result = new RubyUserDefined(className, dataBytes);
@@ -236,7 +236,7 @@ public sealed class RubyMarshalReader
         // L'objet encapsulé s'enregistre lui-même dans _objects s'il s'agit d'un type enregistrable.
         var target = ReadValue(depth + 1);
 
-        var count = ReadLength("variables d'instance ('I')");
+        var count = ReadLength(L.T("variables d'instance ('I')"));
         for (var i = 0; i < count; i++)
         {
             var varName = ReadSymbolName();
@@ -260,7 +260,7 @@ public sealed class RubyMarshalReader
     private RubyBignum ReadBignum()
     {
         var signChar = (char)ReadByte(); // '+' ou '-'
-        var wordCount = ReadLength("mots de bignum") * 2;
+        var wordCount = ReadLength(L.T("mots de bignum")) * 2;
         var bytes = ReadBytes(wordCount);
         var result = new RubyBignum($"{signChar}({bytes.Length} bytes)")
         {
@@ -277,7 +277,7 @@ public sealed class RubyMarshalReader
         var strct = new RubyStruct(structName);
         _objects.Add(strct);
 
-        var memberCount = ReadLength("membres de structure");
+        var memberCount = ReadLength(L.T("membres de structure"));
         for (var i = 0; i < memberCount; i++)
         {
             var memberName = ReadSymbolName();
@@ -300,14 +300,14 @@ public sealed class RubyMarshalReader
         var tag = (char)ReadByte();
         if (tag == ':') return ReadSymbolString();
         if (tag == ';') return ReadSymbolReference();
-        throw new RubyMarshalException($"Symbole attendu (tag ':' ou ';'), mais trouvé '{(char)tag}' (0x{(byte)tag:X2}) à {_position - 1}.");
+        throw new RubyMarshalException(L.F($"Symbole attendu (tag ':' ou ';'), mais trouvé '{(char)tag}' (0x{(byte)tag:X2}) à {_position - 1}."));
     }
 
     private int ReadLength(string context)
     {
         var len = ReadFixnum();
         if (len < 0 || len > MaxFileSize)
-            throw new RubyMarshalException($"Longueur invalide pour {context} : {len}.");
+            throw new RubyMarshalException(L.F($"Longueur invalide pour {context} : {len}."));
         return (int)len;
     }
 
@@ -320,7 +320,7 @@ public sealed class RubyMarshalReader
 
         var byteCount = Math.Abs((int)first);
         if (byteCount > 4)
-            throw new RubyMarshalException($"Entier Fixnum trop large : {byteCount} octets.");
+            throw new RubyMarshalException(L.F($"Entier Fixnum trop large : {byteCount} octets."));
 
         EnsureRemaining(byteCount);
         ulong val = 0;
@@ -353,6 +353,6 @@ public sealed class RubyMarshalReader
     private void EnsureRemaining(int count)
     {
         if (count < 0 || count > _data.Length - _position)
-            throw new RubyMarshalException($"Fin de flux inattendue à l'octet {_position}. Requis : {count}, restant : {_data.Length - _position}.");
+            throw new RubyMarshalException(L.F($"Fin de flux inattendue à l'octet {_position}. Requis : {count}, restant : {_data.Length - _position}."));
     }
 }

@@ -30,7 +30,7 @@ public sealed class SwitchVariableWindow : EditorWindow
     public int SelectedId { get; private set; }
 
     public SwitchVariableWindow(EditorContext context, bool variables, int selected)
-        : base(variables ? "Variables" : "Interrupteurs", "Double-cliquez pour choisir. Le nom se modifie directement en bas de la liste.", 640, 640)
+        : base(variables ? L.T("Variables") : L.T("Interrupteurs"), L.T("Double-cliquez pour choisir. Le nom se modifie directement en bas de la liste."), 640, 640)
     {
         _context = context;
         _variables = variables;
@@ -61,7 +61,7 @@ public sealed class SwitchVariableWindow : EditorWindow
             _renamed = true;
         };
 
-        var maximum = Form.Button("Nombre maximum…", ChangeMaximum);
+        var maximum = Form.Button(L.T("Nombre maximum…"), ChangeMaximum);
         maximum.IsEnabled = context.RenameSwitchesOrVariables != null;
         var left = new DockPanel();
         DockPanel.SetDock(maximum, Dock.Bottom);
@@ -70,10 +70,10 @@ public sealed class SwitchVariableWindow : EditorWindow
         left.Children.Add(_pages);
 
         var right = new DockPanel();
-        var search = Form.Field("Rechercher", _search);
+        var search = Form.Field(L.T("Rechercher"), _search);
         search.Margin = new Thickness(0, 0, 0, 8);
         DockPanel.SetDock(search, Dock.Top);
-        var name = Form.Field("Nom", _name);
+        var name = Form.Field(L.T("Nom"), _name);
         name.Margin = new Thickness(0, 8, 0, 0);
         DockPanel.SetDock(name, Dock.Bottom);
         right.Children.Add(search);
@@ -137,15 +137,15 @@ public sealed class MaximumWindow : EditorWindow
     private readonly NumberBox _box;
     private readonly int _current;
     public int Value => _box.Value;
-    public MaximumWindow(int current, int limit = 999) : base("Nombre maximum", "Diminuer ce nombre supprime les entrées situées au-delà.", 400, 230)
+    public MaximumWindow(int current, int limit = 999) : base(L.T("Nombre maximum"), L.T("Diminuer ce nombre supprime les entrées situées au-delà."), 400, 230)
     {
         _current = current;
         ResizeMode = ResizeMode.NoResize;
         _box = new NumberBox(current, 1, limit, 120);
-        Body = Form.Field($"Entrées (1 à {limit})", _box);
+        Body = Form.Field(L.F($"Entrées (1 à {limit})"), _box);
     }
     protected override bool Accept() => Value >= _current || ModernDialog.Show(this,
-        $"Les entrées {Value + 1} à {_current} seront supprimées. Continuer ?", Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        L.F($"Les entrées {Value + 1} à {_current} seront supprimées. Continuer ?"), Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 }
 
 /// <summary>Saisie d'une seule ligne.</summary>
@@ -162,5 +162,5 @@ public sealed class PromptWindow : EditorWindow
         Body = Form.Field(label, _input);
         Loaded += (_, _) => { _input.Focus(); _input.SelectAll(); };
     }
-    protected override bool Accept() => _allowEmpty || Value.Length > 0 ? true : throw new ArgumentException("Ce champ ne peut pas être vide.");
+    protected override bool Accept() => _allowEmpty || Value.Length > 0 ? true : throw new ArgumentException(L.T("Ce champ ne peut pas être vide."));
 }

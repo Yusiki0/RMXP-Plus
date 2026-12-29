@@ -30,28 +30,28 @@ public sealed class TroopEditor : DockPanel
         var c = window.Context;
         _context = new EditorContext { Root = c.Root, Resolver = c.Resolver, Names = c.Names, InTroop = true, RenameSwitchesOrVariables = c.RenameSwitchesOrVariables };
 
-        var name = Form.Field("Nom", Form.Columns([1, 0], EntryTab.NameField(window, troop), Form.Button("Nom automatique", AutoName, "Compose le nom à partir des ennemis")));
+        var name = Form.Field(L.T("Nom"), Form.Columns([1, 0], EntryTab.NameField(window, troop), Form.Button(L.T("Nom automatique"), AutoName, L.T("Compose le nom à partir des ennemis"))));
         var enemies = new ListBox { Height = 236 };
         VirtualizingPanel.SetIsVirtualizing(enemies, true);
         foreach (var (id, label) in c.Names.Enemies.OrderBy(e => e.Key)) enemies.Items.Add(new ListBoxItem { Tag = id, Content = $"{id:D3} : {label}", Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0) });
         if (enemies.Items.Count > 0) enemies.SelectedIndex = 0;
         void Add() { if (enemies.SelectedItem is ListBoxItem { Tag: int id }) AddMember(id); }
         enemies.MouseDoubleClick += (_, _) => Add();
-        var side = Form.Stack(Form.Field("Ennemis disponibles", enemies), Form.Line(Form.Button("Ajouter", Add, "Jusqu'à 8 ennemis"), Form.Button("Retirer", RemoveMember)), Form.Line(Form.Button("Aligner", Align), Form.Button("Vider", () => { Members.Elements.Clear(); _selected = -1; Draw(); })));
+        var side = Form.Stack(Form.Field(L.T("Ennemis disponibles"), enemies), Form.Line(Form.Button(L.T("Ajouter"), Add, L.T("Jusqu'à 8 ennemis")), Form.Button(L.T("Retirer"), RemoveMember)), Form.Line(Form.Button(L.T("Aligner"), Align), Form.Button(L.T("Vider"), () => { Members.Elements.Clear(); _selected = -1; Draw(); })));
 
         var back = ImageStore.TryLoad(c.Resolver.ResolveAsset("Graphics", "Battlebacks", window.Data.System.Str("battleback_name")));
         var stage = new Grid { Width = 640, Height = 320 };
         if (back != null) stage.Children.Add(new Image { Source = back, Stretch = Stretch.UniformToFill });
         stage.Children.Add(_field);
         var frame = new Border { Child = new Viewbox { Child = stage, StretchDirection = StretchDirection.DownOnly, MaxHeight = 300 }, HorizontalAlignment = HorizontalAlignment.Left };
-        var test = Form.Button("Test de combat…", () => new BattleTestWindow(window, troop.Int("id")).ShowFor(window));
-        var background = Form.Field("Fond affiché et utilisé en test", Form.Asset(Ref.Of(window.Data.System, "battleback_name"), c, "Battlebacks", changed: window.RefreshNames));
+        var test = Form.Button(L.T("Test de combat…"), () => new BattleTestWindow(window, troop.Int("id")).ShowFor(window));
+        var background = Form.Field(L.T("Fond affiché et utilisé en test"), Form.Asset(Ref.Of(window.Data.System, "battleback_name"), c, "Battlebacks", changed: window.RefreshNames));
         var top = Form.Stack(Form.Columns([1.6, 1, 0], name, background, Bottom(test)), Form.Columns([1, 230], frame, side));
         SetDock(top, Dock.Top);
         Children.Add(top);
 
-        var tools = Form.Line(Form.Button("Nouvelle", () => InsertPage(RpgFactory.TroopPage())), Form.Button("Copier", () => _pageClipboard = Page.DeepClone()), Form.Button("Coller", () => { if (_pageClipboard != null) InsertPage(_pageClipboard.DeepClone()); }),
-            Form.Button("Supprimer", () => { if (Pages.Count <= 1) Pages.Elements[0] = RpgFactory.TroopPage(); else Pages.Elements.RemoveAt(_page); ShowPage(Math.Min(_page, Pages.Count - 1)); }));
+        var tools = Form.Line(Form.Button(L.T("Nouvelle"), () => InsertPage(RpgFactory.TroopPage())), Form.Button(L.T("Copier"), () => _pageClipboard = Page.DeepClone()), Form.Button(L.T("Coller"), () => { if (_pageClipboard != null) InsertPage(_pageClipboard.DeepClone()); }),
+            Form.Button(L.T("Supprimer"), () => { if (Pages.Count <= 1) Pages.Elements[0] = RpgFactory.TroopPage(); else Pages.Elements.RemoveAt(_page); ShowPage(Math.Min(_page, Pages.Count - 1)); }));
         var bar = new DockPanel { Margin = new Thickness(0, 12, 0, 8) };
         SetDock(tools, Dock.Right);
         bar.Children.Add(tools);
@@ -90,7 +90,7 @@ public sealed class TroopEditor : DockPanel
             if (image != null) content.Children.Add(new Image { Source = image });
             else content.Children.Add(new Border { Background = Brushes.DimGray, Child = new TextBlock { Text = enemy.Str("name", "?"), Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
             if (index == _selected) content.Children.Add(new System.Windows.Shapes.Rectangle { Stroke = Brushes.White, StrokeThickness = 2, StrokeDashArray = [3, 2] });
-            content.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(200, 12, 19, 30)), CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 5, 1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = new TextBlock { Text = (i + 1).ToString(), Foreground = Brushes.White, FontSize = 11 } });
+            content.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(200, 12, 19, 30)), CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 5, 1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = new TextBlock { Text = (i + 1).ToString(), Foreground = Brushes.White, FontSize = 12 } });
             // Position native : milieu du bas de l'image.
             Canvas.SetLeft(content, member.Int("x") - width / 2);
             Canvas.SetTop(content, member.Int("y") - height);
@@ -104,14 +104,14 @@ public sealed class TroopEditor : DockPanel
                 e.Handled = true;
             };
             var menu = new ContextMenu();
-            foreach (var (label, field) in new[] { ("Caché au début (apparaît à mi-combat)", "hidden"), ("Immortel", "immortal") })
+            foreach (var (label, field) in new[] { (L.T("Caché au début (apparaît à mi-combat)"), "hidden"), (L.T("Immortel"), "immortal") })
             {
                 var item = new MenuItem { Header = label, IsCheckable = true, IsChecked = member.Bool(field) };
                 item.Click += (_, _) => { member.Set(field, item.IsChecked); Draw(); };
                 menu.Items.Add(item);
             }
             menu.Items.Add(new Separator());
-            var remove = new MenuItem { Header = "Retirer" };
+            var remove = new MenuItem { Header = L.T("Retirer") };
             remove.Click += (_, _) => { _selected = index; RemoveMember(); };
             menu.Items.Add(remove);
             content.ContextMenu = menu;
@@ -140,7 +140,7 @@ public sealed class TroopEditor : DockPanel
 
     private void AddMember(int enemyId)
     {
-        if (Members.Count >= 8) { ModernDialog.Show(_window, "Un groupe compte au plus 8 ennemis.", "Groupe", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (Members.Count >= 8) { ModernDialog.Show(_window, L.T("Un groupe compte au plus 8 ennemis."), L.T("Groupe"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         Members.Elements.Add(RpgFactory.TroopMember(enemyId, 320, 304));
         _selected = Members.Count - 1;
         Align();
@@ -170,11 +170,11 @@ public sealed class TroopEditor : DockPanel
         if (Pages.Count == 0) Pages.Elements.Add(RpgFactory.TroopPage());
         _page = index;
         _tabs.Children.Clear();
-        _tabs.Children.Add(Form.Muted("Événements de combat", new Thickness(0, 6, 12, 0)));
+        _tabs.Children.Add(Form.Muted(L.T("Événements de combat"), new Thickness(0, 6, 12, 0)));
         for (var i = 0; i < Pages.Count; i++)
         {
             var target = i;
-            var tab = new RadioButton { Content = $"Page {i + 1}", IsChecked = i == index };
+            var tab = new RadioButton { Content = L.F($"Page {i + 1}"), IsChecked = i == index };
             tab.SetResourceReference(StyleProperty, "ToolToggleStyle");
             tab.Click += (_, _) => ShowPage(target);
             _tabs.Children.Add(tab);
@@ -192,15 +192,15 @@ public sealed class TroopEditor : DockPanel
             }
             var members = Enumerable.Range(0, 8).Select(i => new KeyValuePair<int, string>(i, $"{i + 1}. {_context.TroopMembers.ElementAtOrDefault(i) ?? "—"}"));
             var body = Form.Stack(
-                Row("turn_valid", "Tour", Form.Number(K("turn_a"), 0, 99, 70), Form.Text("+"), Form.Number(K("turn_b"), 0, 99, 70), Form.Text("× X")),
-                Row("enemy_valid", "Ennemi", Form.Combo(K("enemy_index"), members, 200), Form.Text("PV ≤"), Form.Number(K("enemy_hp"), 0, 100, 70), Form.Text("%")),
-                Row("actor_valid", "Acteur", Form.Entry(K("actor_id"), _context.Names.Actors, "acteur", null, 200), Form.Text("PV ≤"), Form.Number(K("actor_hp"), 0, 100, 70), Form.Text("%")),
-                Row("switch_valid", "Interrupteur", Form.Switch(K("switch_id"), _context, 260)));
-            if (new ContentWindow("Condition de la page", body, 560, 340, "Toutes les conditions cochées doivent être réunies.").ShowFor(owner))
+                Row("turn_valid", L.T("Tour"), Form.Number(K("turn_a"), 0, 99, 70), Form.Text("+"), Form.Number(K("turn_b"), 0, 99, 70), Form.Text("× X")),
+                Row("enemy_valid", L.T("Ennemi"), Form.Combo(K("enemy_index"), members, 200), Form.Text(L.T("PV ≤")), Form.Number(K("enemy_hp"), 0, 100, 70), Form.Text("%")),
+                Row("actor_valid", L.T("Acteur"), Form.Entry(K("actor_id"), _context.Names.Actors, L.T("acteur"), null, 200), Form.Text(L.T("PV ≤")), Form.Number(K("actor_hp"), 0, 100, 70), Form.Text("%")),
+                Row("switch_valid", L.T("Interrupteur"), Form.Switch(K("switch_id"), _context, 260)));
+            if (new ContentWindow(L.T("Condition de la page"), body, 560, 340, L.T("Toutes les conditions cochées doivent être réunies.")).ShowFor(owner))
                 foreach (var pair in copy.InstanceVariables) condition.InstanceVariables[pair.Key] = pair.Value;
         });
-        var span = Form.Combo(Ref.Of(Page, "span"), ["Combat (une seule fois)", "Tour (une fois par tour)", "Moment (tant que vrai)"], 220);
-        _pageHost.Content = Form.Columns([1, 0], Form.Field("Condition", summary), Form.Field("Répétition", span));
+        var span = Form.Combo(Ref.Of(Page, "span"), [L.T("Combat (une seule fois)"), L.T("Tour (une fois par tour)"), L.T("Moment (tant que vrai)")], 220);
+        _pageHost.Content = Form.Columns([1, 0], Form.Field(L.T("Condition"), summary), Form.Field(L.T("Répétition"), span));
         _pageHost.Margin = new Thickness(0, 0, 0, 10);
         _commands.Bind(Page.Arr("list"), _context);
     }
@@ -208,11 +208,11 @@ public sealed class TroopEditor : DockPanel
     private string ConditionText(RubyObject c)
     {
         var parts = new List<string>();
-        if (c.Bool("turn_valid")) parts.Add($"tour {c.Int("turn_a")} + {c.Int("turn_b")}×");
-        if (c.Bool("enemy_valid")) parts.Add($"{_context.TroopMembers.ElementAtOrDefault(c.Int("enemy_index")) ?? $"ennemi {c.Int("enemy_index") + 1}"} PV ≤ {c.Int("enemy_hp")} %");
-        if (c.Bool("actor_valid")) parts.Add($"{_context.Names.Actors.GetValueOrDefault(c.Int("actor_id"), "?")} PV ≤ {c.Int("actor_hp")} %");
+        if (c.Bool("turn_valid")) parts.Add(L.F($"tour {c.Int("turn_a")} + {c.Int("turn_b")}×"));
+        if (c.Bool("enemy_valid")) parts.Add(L.F($"{_context.TroopMembers.ElementAtOrDefault(c.Int("enemy_index")) ?? L.F($"ennemi {c.Int("enemy_index") + 1}")} PV ≤ {c.Int("enemy_hp")} %"));
+        if (c.Bool("actor_valid")) parts.Add(L.F($"{_context.Names.Actors.GetValueOrDefault(c.Int("actor_id"), "?")} PV ≤ {c.Int("actor_hp")} %"));
         if (c.Bool("switch_valid")) parts.Add(_context.Names.FormatSwitch(c.Int("switch_id")));
-        return parts.Count == 0 ? "Aucune (la page ne s'exécute pas)" : string.Join(" et ", parts);
+        return parts.Count == 0 ? L.T("Aucune (la page ne s'exécute pas)") : string.Join(L.T(" et "), parts);
     }
 }
 
@@ -223,7 +223,7 @@ public sealed class BattleTestWindow : EditorWindow
     private readonly int _troopId;
     private readonly RubyArray _battlers;
 
-    public BattleTestWindow(DatabaseWindow window, int troopId) : base("Test de combat", "Composez jusqu'à quatre acteurs. Le jeu se lance avec les données affichées dans la base, même non enregistrées.", 900, 680, accept: "Lancer le combat")
+    public BattleTestWindow(DatabaseWindow window, int troopId) : base(L.T("Test de combat"), L.T("Composez jusqu'à quatre acteurs. Le jeu se lance avec les données affichées dans la base, même non enregistrées."), 900, 680, accept: L.T("Lancer le combat"))
     {
         (_window, _troopId) = (window, troopId);
         _battlers = window.Data.System.Arr("test_battlers");
@@ -240,23 +240,23 @@ public sealed class BattleTestWindow : EditorWindow
             var index = i;
             if (index >= _battlers.Count)
             {
-                if (index == _battlers.Count) cards.Add(Form.Group($"Acteur {i + 1}", Form.Button("Ajouter un acteur", () => { _battlers.Elements.Add(RpgFactory.TestBattler(1)); Rebuild(); })));
+                if (index == _battlers.Count) cards.Add(Form.Group(L.F($"Acteur {i + 1}"), Form.Button(L.T("Ajouter un acteur"), () => { _battlers.Elements.Add(RpgFactory.TestBattler(1)); Rebuild(); })));
                 continue;
             }
             var b = _battlers[index];
             Ref R(string n) => Ref.Of(b, n);
-            UIElement Armor(string label, int kind) => Form.Field(label, Form.Entry(R($"armor{kind + 1}_id"), c.Names.Armors.Where(a => armors[a.Key].Int("kind") == kind).ToDictionary(a => a.Key, a => a.Value), "armure", "(aucun)"));
-            cards.Add(Form.Group($"Acteur {i + 1}", Form.Stack(
-                Form.Columns([1.6, 1], Form.Field("Acteur", Form.Entry(R("actor_id"), c.Names.Actors, "acteur")), Form.Field("Niveau", Form.Number(R("level"), 1, 99))),
-                Form.Field("Arme", Form.Entry(R("weapon_id"), c.Names.Weapons, "arme", "(aucune)")), Form.Fields(2, Armor("Bouclier", 0), Armor("Casque", 1), Armor("Armure", 2), Armor("Accessoire", 3)),
-                Form.Button("Retirer", () => { _battlers.Elements.RemoveAt(index); Rebuild(); }))));
+            UIElement Armor(string label, int kind) => Form.Field(label, Form.Entry(R($"armor{kind + 1}_id"), c.Names.Armors.Where(a => armors[a.Key].Int("kind") == kind).ToDictionary(a => a.Key, a => a.Value), L.T("armure"), L.T("(aucun)")));
+            cards.Add(Form.Group(L.F($"Acteur {i + 1}"), Form.Stack(
+                Form.Columns([1.6, 1], Form.Field(L.T("Acteur"), Form.Entry(R("actor_id"), c.Names.Actors, L.T("acteur"))), Form.Field(L.T("Niveau"), Form.Number(R("level"), 1, 99))),
+                Form.Field(L.T("Arme"), Form.Entry(R("weapon_id"), c.Names.Weapons, L.T("arme"), L.T("(aucune)"))), Form.Fields(2, Armor(L.T("Bouclier"), 0), Armor(L.T("Casque"), 1), Armor(L.T("Armure"), 2), Armor(L.T("Accessoire"), 3)),
+                Form.Button(L.T("Retirer"), () => { _battlers.Elements.RemoveAt(index); Rebuild(); }))));
         }
         Body = Form.Scroll(Form.Fields(2, cards.ToArray()));
     }
 
     protected override bool Accept()
     {
-        if (_battlers.Count == 0) throw new ArgumentException("Ajoutez au moins un acteur.");
+        if (_battlers.Count == 0) throw new ArgumentException(L.T("Ajoutez au moins un acteur."));
         _window.Data.System.Set("test_troop_id", _troopId);
         GameLauncher.BattleTest(_window.Data);
         return true;

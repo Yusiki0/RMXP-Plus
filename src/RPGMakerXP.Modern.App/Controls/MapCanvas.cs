@@ -24,12 +24,28 @@ public sealed class MapCanvas : FrameworkElement
 {
     public const int EventsLayer = 3;
     private const int TileSize = 32;
-    public const double MinZoom = 0.05, MaxZoom = 8.0;
+
+    /// <summary>
+    /// Échelles proposées, en pixels d'écran par pixel de carte. Elles sont toutes exactes : un pixel d'origine devient un
+    /// carré de côté entier, ou une réduction par deux déjà calculée par <see cref="TileAtlas"/>. Aucune n'est rééchantillonnée.
+    /// </summary>
+    private static readonly double[] Scales = [0.0625, 0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6, 8];
+
+    /// <summary>
+    /// Calque dont on peut choisir le filtrage. RenderOptions.SetBitmapScalingMode n'agit que sur les UIElement : appliqué
+    /// à un DrawingVisual il est ignoré sans erreur, et les images restent lissées.
+    /// </summary>
+    private sealed class PixelVisual : DrawingVisual
+    {
+        public PixelVisual() => VisualEdgeMode = EdgeMode.Unspecified;
+        public bool Smooth { set => VisualBitmapScalingMode = value ? BitmapScalingMode.Linear : BitmapScalingMode.NearestNeighbor; }
+        public bool Aliased { set => VisualEdgeMode = value ? EdgeMode.Aliased : EdgeMode.Unspecified; }
+    }
 
     private readonly VisualCollection _visuals;
-    private readonly DrawingVisual _tilesVisual = new();
-    private readonly DrawingVisual _gridVisual = new();
-    private readonly DrawingVisual _eventsVisual = new();
+    private readonly PixelVisual _tilesVisual = new();
+    private readonly PixelVisual _gridVisual = new();
+    private readonly PixelVisual _eventsVisual = new();
     private readonly DrawingVisual _overlayVisual = new();
     private readonly MatrixTransform _eventsTransform = new();
     private readonly ChunkRenderer _chunks;
@@ -103,25 +119,44 @@ public sealed class MapCanvas : FrameworkElement
         FocusVisualStyle = null;
         UseLayoutRounding = true;
         _eventsVisual.Transform = _eventsTransform;
-        RenderOptions.SetBitmapScalingMode(_eventsVisual, BitmapScalingMode.NearestNeighbor);
-        RenderOptions.SetEdgeMode(_gridVisual, EdgeMode.Aliased);
-        RenderOptions.SetEdgeMode(_tilesVisual, EdgeMode.Aliased);
+        _gridVisual.Aliased = _tilesVisual.Aliased = true;
         _visuals = new VisualCollection(this) { _tilesVisual, _gridVisual, _eventsVisual, _overlayVisual };
         _chunks = new ChunkRenderer(() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () => { _chunksReady = true; Wake(); }));
         SizeChanged += (_, _) =>
         {
-            _dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
             if (_map == null) return;
             if (_initialRenderPending && _fitPending) FitToWindow();
             _targetX = ClampX(_targetX, _targetZoom); _targetY = ClampY(_targetY, _targetZoom);
             _viewDirty = true;
             Wake();
         };
+        Loaded += (_, _) => AdoptDpi(VisualTreeHelper.GetDpi(this).DpiScaleX);
         IsVisibleChanged += (_, _) => { _viewDirty = true; Wake(); };
         Unloaded += (_, _) => Unhook();
     }
 
     private bool _fitPending;
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        AdoptDpi(newDpi.DpiScaleX);
+    }
+
+    /// <summary>Conserve l'échelle en pixels d'écran quand la fenêtre change de moniteur.</summary>
+    private void AdoptDpi(double dpi)
+    {
+        if (dpi == _dpi) return;
+        var scale = CurrentZoom;
+        _dpi = dpi;
+        _zoom = _targetZoom = scale / dpi;
+        if (_map == null) return;
+        if (_fitPending) FitToWindow();
+        _x = _targetX = ClampX(_x, _zoom);
+        _y = _targetY = ClampY(_y, _zoom);
+        _viewDirty = _eventsDirty = true;
+        Wake();
+    }
 
     protected override int VisualChildrenCount => _visuals.Count;
     protected override Visual GetVisualChild(int index) => _visuals[index];
@@ -130,7 +165,10 @@ public sealed class MapCanvas : FrameworkElement
     // ---- État public ----
     public MapData? CurrentMap => _map;
     public IReadOnlyList<string> MissingAssets => _missingAssets;
-    public double CurrentZoom => _targetZoom;
+    /// <summary>Échelle visée, en pixels d'écran par pixel de carte (1 = 100 %).</summary>
+    public double CurrentZoom => _targetZoom * _dpi;
+    private double Scale => _zoom * _dpi;
+    private bool IsExactScale(double scale) => Scales.Any(s => Math.Abs(s - scale) < 1e-6);
     public double ViewX => _x;
     public double ViewY => _y;
     public double ViewportMapWidth => ActualWidth / _zoom;
@@ -168,7 +206,7 @@ public sealed class MapCanvas : FrameworkElement
     /// <summary>Position de départ du héros sur cette carte, si elle s'y trouve.</summary>
     public Point? StartPosition { get => _startPosition; set { _startPosition = value; _eventsDirty = true; Wake(); } }
 
-    private LayerView CurrentView => new(_activeLayer == EventsLayer ? -1 : _activeLayer, _currentAndBelow, _dimOthers);
+    private LayerView CurrentView => new(_activeLayer, _currentAndBelow, _dimOthers);
     private TileAtlas? _atlas;
     private void RefreshLayerView()
     {
@@ -263,7 +301,8 @@ public sealed class MapCanvas : FrameworkElement
             if (_chunks.Collect()) _viewDirty = true;
         }
         if (_viewDirty) { DrawView(); _viewDirty = false; _overlayDirty = true; }
-        if (_eventsDirty || !_eventsRegion.Contains(VisibleMapRect())) DrawEvents();
+        // Le dessin des événements dépend aussi du niveau de détail : il est refait dès que le zoom en change.
+        if (_eventsDirty || _eventsDetail != EventsDetail || !_eventsRegion.Contains(VisibleMapRect())) DrawEvents();
         if (_overlayDirty) { DrawOverlay(); _overlayDirty = false; }
         if (!moving && !_panning && !_chunks.HasPendingWork && !_chunksReady) Unhook();
     }
@@ -322,17 +361,20 @@ public sealed class MapCanvas : FrameworkElement
     }
 
     private Rect VisibleMapRect() => new(_x, _y, Math.Max(1, ActualWidth / _zoom), Math.Max(1, ActualHeight / _zoom));
-    private double SnapX(double mapX) => Math.Round((mapX - _x) * _zoom * _dpi) / _dpi;
-    private double SnapY(double mapY) => Math.Round((mapY - _y) * _zoom * _dpi) / _dpi;
+    // Une seule origine arrondie pour toute la vue : arrondir chaque bord séparément décalerait parfois une image d'un pixel.
+    private double SnapX(double mapX) => (Math.Round(-_x * Scale) + Math.Round(mapX * Scale)) / _dpi;
+    private double SnapY(double mapY) => (Math.Round(-_y * Scale) + Math.Round(mapY * Scale)) / _dpi;
 
     // ---- Dessin ----
-    private int CurrentLevel => Math.Clamp((int)Math.Floor(Math.Log2(1 / _zoom) + 0.05), 0, ChunkRenderer.CoarseLevel);
+    private int CurrentLevel => Math.Clamp((int)Math.Floor(Math.Log2(1 / Scale) + 0.05), 0, ChunkRenderer.CoarseLevel);
 
     private void DrawView()
     {
         var level = CurrentLevel;
-        // Au-delà de 100 % les pixels restent nets ; en réduction, le filtrage évite le scintillement pendant le défilement.
-        RenderOptions.SetBitmapScalingMode(_tilesVisual, _zoom >= 1 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.Linear);
+        // Le lissage ne sert qu'aux réductions intermédiaires : animation du zoom, « Ajuster » et vue d'ensemble à 1/16.
+        _exact = IsExactScale(Scale) && Scale >= 0.125;
+        _tilesVisual.Smooth = !_exact && Scale < 1;
+        _eventsVisual.Smooth = Scale < 1;
         using (var dc = _tilesVisual.RenderOpen())
         {
             if (_showTiles && _chunks.HasScene)
@@ -345,9 +387,11 @@ public sealed class MapCanvas : FrameworkElement
         }
         RequestChunks(level);
         DrawGrid();
-        _eventsTransform.Matrix = new Matrix(_zoom, 0, 0, _zoom, Math.Round(-_x * _zoom * _dpi) / _dpi, Math.Round(-_y * _zoom * _dpi) / _dpi);
+        _eventsTransform.Matrix = new Matrix(_zoom, 0, 0, _zoom, SnapX(0), SnapY(0));
         CompleteInitialRender(level);
     }
+
+    private bool _exact;
 
     private void DrawChunk(DrawingContext dc, ChunkKey key)
     {
@@ -355,8 +399,9 @@ public sealed class MapCanvas : FrameworkElement
         var span = (double)(ChunkRenderer.TilesPerChunk(key.Level) * TileSize);
         // Les bords sont alignés sur les pixels de l'écran : aucune couture entre deux images voisines.
         double left = SnapX(key.X * span), top = SnapY(key.Y * span), right = SnapX((key.X + 1) * span), bottom = SnapY((key.Y + 1) * span);
-        // Un pixel de recouvrement : le filtrage des bords ne laisse pas transparaître le fond entre deux images.
-        var overlap = 1 / _dpi;
+        // À une échelle exacte les images se touchent au pixel près. Sinon, un pixel de recouvrement évite que le filtrage
+        // des bords laisse transparaître le fond entre deux images.
+        var overlap = _exact ? 0 : 1 / _dpi;
         dc.DrawImage(image, new Rect(left, top, right - left + overlap, bottom - top + overlap));
     }
 
@@ -419,9 +464,14 @@ public sealed class MapCanvas : FrameworkElement
     private static readonly Brush?[] GridBrushes = new Brush?[256];
     private static Brush GridBrush(byte alpha) => GridBrushes[alpha] ??= FrozenBrush(Color.FromArgb(alpha, 128, 128, 128));
 
+    private enum Detail { Marker, Sprite, Label }
+    private Detail _eventsDetail;
+    private Detail EventsDetail => Scale < 0.2 ? Detail.Marker : Scale < 0.45 ? Detail.Sprite : Detail.Label;
+
     private void DrawEvents()
     {
         _eventsDirty = false;
+        _eventsDetail = EventsDetail;
         var view = VisibleMapRect();
         _eventsRegion = Rect.Inflate(view, view.Width / 2, view.Height / 2);
         using var dc = _eventsVisual.RenderOpen();
@@ -430,34 +480,32 @@ public sealed class MapCanvas : FrameworkElement
         {
             var rect = new Rect(start.X * TileSize + 2, start.Y * TileSize + 2, 28, 28);
             dc.DrawRoundedRectangle(StartFill, EventPen, rect, 4, 4);
-            var text = Label("D", 18);
+            var text = Label(L.T("D", "départ"), 18);
             dc.DrawText(text, new Point(rect.X + (28 - text.Width) / 2, rect.Y + (28 - text.Height) / 2));
         }
         if (!_showEvents) return;
-        var simplified = _zoom < 0.2;
-        var labels = _zoom >= 0.45;
         if (_activeLayer != EventsLayer) dc.PushOpacity(0.45);
         foreach (var ev in _map.Events.Values)
         {
             var (x, y) = ReferenceEquals(ev, _draggedEvent) && _draggedTo is { } to ? to : (ev.X, ev.Y);
             var tile = new Rect(x * TileSize, y * TileSize, TileSize, TileSize);
             if (!_eventsRegion.IntersectsWith(tile)) continue;
-            if (simplified) { dc.DrawRectangle(Brushes.White, null, Rect.Inflate(tile, -6, -6)); continue; }
+            if (_eventsDetail == Detail.Marker) { dc.DrawRectangle(Brushes.White, null, Rect.Inflate(tile, -6, -6)); continue; }
             var marker = Rect.Inflate(tile, -2, -2);
             dc.DrawRoundedRectangle(EventFill, null, marker, 4, 4);
             if (ev.Pages.Count > 0 && Sprite(ev.Pages[0]) is { } sprite)
             {
-                // Comme dans RMXP : proportions conservées, tête du personnage visible.
-                var scale = Math.Max(marker.Width / sprite.PixelWidth, Math.Min(1, marker.Width / sprite.PixelWidth));
-                double w = sprite.PixelWidth * scale, h = sprite.PixelHeight * scale;
+                // Comme dans RMXP : le graphisme n'est pas réduit, on en montre le centre (le haut pour un personnage).
+                double left = marker.X + Math.Floor((marker.Width - sprite.PixelWidth) / 2);
+                double top = marker.Y + (sprite.PixelHeight > TileSize ? -Math.Min(4, sprite.PixelHeight - marker.Height) : Math.Floor((marker.Height - sprite.PixelHeight) / 2));
                 dc.PushClip(new RectangleGeometry(marker, 4, 4));
                 if (ev.Pages[0].Opacity < 255) dc.PushOpacity(Math.Max(0.15, ev.Pages[0].Opacity / 255.0));
-                dc.DrawImage(sprite, new Rect(marker.X + (marker.Width - w) / 2, h > marker.Height ? marker.Y - Math.Min(4, h - marker.Height) / 2 : marker.Y + (marker.Height - h) / 2, w, h));
+                dc.DrawImage(sprite, new Rect(left, top, sprite.PixelWidth, sprite.PixelHeight));
                 if (ev.Pages[0].Opacity < 255) dc.Pop();
                 dc.Pop();
             }
             dc.DrawRoundedRectangle(null, EventPen, marker, 4, 4);
-            if (!labels) continue;
+            if (_eventsDetail != Detail.Label) continue;
             var label = Label(ev.Id.ToString(CultureInfo.InvariantCulture), 8);
             var box = new Rect(marker.Right - label.Width - 5, marker.Bottom - label.Height - 3, label.Width + 4, label.Height + 2);
             dc.DrawRoundedRectangle(LabelFill, null, box, 2, 2);
@@ -531,19 +579,18 @@ public sealed class MapCanvas : FrameworkElement
     public void ZoomOut() => ZoomTo(NextZoom(-1), new Point(ActualWidth / 2, ActualHeight / 2));
     public void ResetZoom() => ZoomTo(1, new Point(ActualWidth / 2, ActualHeight / 2));
 
-    private double NextZoom(int direction)
-    {
-        double[] steps = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
-        return direction > 0 ? steps.FirstOrDefault(s => s > _targetZoom * 1.01, MaxZoom) : steps.LastOrDefault(s => s < _targetZoom * 0.99, MinZoom);
-    }
+    private double NextZoom(int direction) => direction > 0
+        ? Scales.FirstOrDefault(s => s > CurrentZoom * 1.01, Scales[^1])
+        : Scales.LastOrDefault(s => s < CurrentZoom * 0.99, Scales[0]);
 
-    public void ZoomTo(double zoom, Point anchor)
+    /// <param name="scale">Pixels d'écran par pixel de carte (1 = 100 %).</param>
+    public void ZoomTo(double scale, Point anchor)
     {
         if (_map == null) return;
         _velocity = default;
         _zoomAnchor = anchor;
-        _targetZoom = Math.Clamp(zoom, MinZoom, MaxZoom);
-        ZoomChanged?.Invoke(_targetZoom);
+        _targetZoom = Math.Clamp(scale, Scales[0], Scales[^1]) / _dpi;
+        ZoomChanged?.Invoke(CurrentZoom);
         Wake();
     }
 
@@ -551,11 +598,13 @@ public sealed class MapCanvas : FrameworkElement
     {
         if (_map == null || ActualWidth <= 0 || ActualHeight <= 0) return;
         _velocity = default;
-        _zoom = _targetZoom = Math.Clamp(Math.Min((ActualWidth - 24) / MapPixelWidth, (ActualHeight - 24) / MapPixelHeight), MinZoom, 2);
+        var scale = Math.Clamp(Math.Min((ActualWidth - 24) / MapPixelWidth, (ActualHeight - 24) / MapPixelHeight) * _dpi, Scales[0], 2);
+        // Agrandir reste exact ; réduire suit l'espace disponible pour montrer toute la carte.
+        _zoom = _targetZoom = (scale >= 1 ? Math.Floor(scale) : scale) / _dpi;
         _x = _targetX = ClampX(0, _zoom);
         _y = _targetY = ClampY(0, _zoom);
         _viewDirty = true;
-        ZoomChanged?.Invoke(_zoom);
+        ZoomChanged?.Invoke(CurrentZoom);
         ViewChanged?.Invoke();
         Wake();
     }
@@ -603,12 +652,12 @@ public sealed class MapCanvas : FrameworkElement
         var notches = e.Delta / 120.0; // fraction sur les pavés tactiles de précision
         if (WheelZooms != Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
-            _velocity = default;
-            _zoomAnchor = e.GetPosition(this);
-            _targetZoom = Math.Clamp(_targetZoom * Math.Pow(1.2, notches), MinZoom, MaxZoom);
-            if (Math.Abs(_targetZoom - 1) < 0.04) _targetZoom = 1;
-            ZoomChanged?.Invoke(_targetZoom);
-            Wake();
+            // Un cran = une échelle exacte ; les fractions d'un pavé tactile s'additionnent jusqu'au cran suivant.
+            _wheelZoom = Math.Sign(_wheelZoom) == -Math.Sign(notches) ? notches : _wheelZoom + notches;
+            if (Math.Abs(_wheelZoom) < 1) return;
+            var direction = Math.Sign(_wheelZoom);
+            _wheelZoom = 0;
+            ZoomTo(NextZoom(direction), e.GetPosition(this));
             return;
         }
         var distance = -notches * 120;
@@ -617,6 +666,8 @@ public sealed class MapCanvas : FrameworkElement
     }
 
     // ---- Souris ----
+    private double _wheelZoom;
+
     private (int X, int Y) TileAt(Point p) => ((int)Math.Floor((_x + p.X / _zoom) / TileSize), (int)Math.Floor((_y + p.Y / _zoom) / TileSize));
     private bool Inside((int X, int Y) t) => _map != null && t.X >= 0 && t.Y >= 0 && t.X < _map.Width && t.Y < _map.Height;
     private MapEvent? EventAt((int X, int Y) t) => _showEvents ? _map?.Events.Values.FirstOrDefault(e => e.X == t.X && e.Y == t.Y) : null;

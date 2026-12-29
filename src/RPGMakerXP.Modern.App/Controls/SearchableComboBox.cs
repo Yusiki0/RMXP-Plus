@@ -17,7 +17,7 @@ public static class SearchableComboBox
     public static void Enable(ComboBox comboBox, string prompt)
     {
         if (comboBox.ItemsSource is not IEnumerable source)
-            throw new InvalidOperationException("Un sélecteur avec recherche doit utiliser une source de données.");
+            throw new InvalidOperationException(L.T("Un sélecteur avec recherche doit utiliser une source de données."));
 
         var sourceItems = source.Cast<object>().ToList();
         var view = new ListCollectionView(sourceItems);

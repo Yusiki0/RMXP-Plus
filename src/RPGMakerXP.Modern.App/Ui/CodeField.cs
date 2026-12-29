@@ -33,7 +33,6 @@ public sealed class CodeField : Grid
         };
         Editor.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.CaretBrushProperty, "TextBrush");
         Editor.Template = PlainTemplate();
-        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         _surface = new Surface(Editor, lineNumbers);
         var border = new Border { CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1), ClipToBounds = true };
         border.SetResourceReference(Border.BackgroundProperty, "PanelInsetBrush");
@@ -181,7 +180,7 @@ public sealed class CodeField : Grid
                 dc.Pop();
             }
             dc.Pop();
-            FormattedText Format(string value, Brush brush) => new(value, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _face, _editor.FontSize, brush, null, TextFormattingMode.Display, dpi) { Trimming = TextTrimming.None };
+            FormattedText Format(string value, Brush brush) => new(value, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _face, _editor.FontSize, brush, null, TextFormattingMode.Ideal, dpi) { Trimming = TextTrimming.None };
         }
     }
 }
