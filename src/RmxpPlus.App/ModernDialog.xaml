@@ -1,0 +1,38 @@
+<Window Foreground="{DynamicResource TextBrush}" x:Class="RmxpPlus.ModernDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding Caption}"
+        Width="440" MinWidth="360" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        WindowStyle="None" Background="{DynamicResource PanelBrush}"
+        ShowInTaskbar="False" Topmost="False" FontFamily="{StaticResource OutfitFont}" FontSize="13">
+    <Border x:Name="Frame" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid Margin="22,20,22,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="42"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="34" Height="34" CornerRadius="10"
+                        Background="{DynamicResource PanelRaisedBrush}" VerticalAlignment="Top">
+                    <TextBlock x:Name="IconGlyph" Text="i" FontSize="20" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentBrush}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                    <TextBlock x:Name="CaptionText" Text="{Binding Caption}" FontSize="16"
+                               FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="MessageText" Text="{Binding Message}" Margin="0,8,0,0"
+                               Foreground="{DynamicResource MutedBrush}" FontSize="13"
+                               FontWeight="Normal" TextWrapping="Wrap" MaxWidth="330" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </Grid>
+            <StackPanel x:Name="ButtonPanel" Grid.Row="1" Orientation="Horizontal"
+                        HorizontalAlignment="Right" Margin="20,14,20,18"/>
+        </Grid>
+    </Border>
+</Window>

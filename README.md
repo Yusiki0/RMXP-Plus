@@ -1,84 +1,91 @@
-# RMXP Plus — éditeur moderne pour RPG Maker XP
+<div align="center">
+  <img src="src/RmxpPlus.App/Assets/logo.png" width="96" alt="">
+  <h1>RMXP Plus</h1>
+  <p>A free, fan-made rework of the RPG Maker XP editor. It opens your existing projects.</p>
+  <p>
+    <a href="https://github.com/Yusiki0/RMXP-Plus/releases/latest"><b>Download</b></a> ·
+    <a href="CHANGELOG.md">Changelog</a> ·
+    <a href="https://github.com/Yusiki0/RMXP-Plus/issues">Report a bug</a>
+  </p>
+</div>
 
-Application Windows (WPF, C#/.NET 8) qui ouvre et enregistre directement les projets RPG Maker XP 1.03 : fichiers `Data/*.rxdata` (Ruby Marshal 4.8), sans conversion ni format intermédiaire.
+![Map editor](docs/screenshot.png)
 
-## Fonctionnalités
+## Features
 
-- **Carte** : trois couches, crayon, rectangle, ellipse, remplissage, sélection sur trois couches, pipette, raccord automatique des autotiles (Maj pour l'ignorer, double-clic dans la palette pour choisir une forme), couches estompées, position de départ.
-- **Arborescence** : créer, modifier, redimensionner, copier, supprimer, glisser-déposer.
-- **Événements** : pages (créer, copier, coller, vider, supprimer), conditions, apparence (charset ou tuile), itinéraire personnalisé, liste de commandes avec copier-coller entre fenêtres et historique.
-- **Commandes** : un formulaire par commande, écrit dans la disposition de paramètres de l'interpréteur RGSS. Les commandes inconnues (scripts tiers) sont conservées et modifiables telles quelles.
-- **Base de données** (F9) : les treize onglets de RMXP, dont les animations, les tilesets, les groupes et le test de combat.
-- **Outils** : gestionnaire de ressources (F10), éditeur de scripts (F11), test audio, test du jeu (F12), titre, RTP, export `.zip`.
+- **Maps**: smooth zoom and scrolling on maps up to 500 × 500, three layers, pencil, rectangle, ellipse, fill, selection and automatic autotiles.
+- **Events**: readable command lists, a searchable command picker, and one form per command.
+- **Database**: all thirteen tabs, including animations, troops and battle test. Tileset passages take one click per side.
+- **Tools**: resource manager, Ruby script editor, sound test with the same tempo as RPG Maker XP, playtest and `.zip` export.
+- **Comfort**: dark and light themes, in English, French and Spanish.
 
-Rien n'est écrit sur le disque avant **Ctrl+S**. Chaque fichier remplacé est d'abord copié en `.bak` à côté de l'original.
+Projects are read and written natively (`Data/*.rxdata`, Ruby Marshal 4.8), with no conversion. Nothing is written to disk before **Ctrl+S**, and every replaced file is backed up as `.bak`. Unknown commands from third-party scripts are kept as they are.
 
-## Raccourcis principaux
+## Install
 
-| Touche | Action |
+Get the installer from the [latest release](https://github.com/Yusiki0/RMXP-Plus/releases/latest). It needs 64-bit Windows 10 or 11, and no administrator rights. The editor then tells you when a new version is out.
+
+The installer isn't signed, so Windows may show a warning: click **More info**, then **Run anyway**.
+
+RPG Maker XP isn't included. You need it to create new projects, for the RTP graphics and sounds, and for the RGSS library of games that use it.
+
+## Shortcuts
+
+| Key | Action |
 |---|---|
-| F5 à F8 | Couches 1, 2, 3, événements |
-| P, R, E, F, S | Crayon, rectangle, ellipse, remplir, sélection |
-| Molette, Maj + molette | Défilement vertical, horizontal |
-| Ctrl + molette, Ctrl + 0 | Zoom, ajuster |
-| Clic du milieu ou Espace + glisser | Déplacer la vue, avec inertie |
-| Clic droit (couches) | Prélever une tuile ou une zone |
+| `F2` / `F3` / `F4` | Current layer and below / all layers / dim other layers |
+| `F5` – `F8` | Layers 1, 2, 3 and events |
+| `F9` / `F10` / `F11` / `F12` | Database / resources / scripts / playtest |
+| `P` `R` `E` `F` `S` | Pencil, rectangle, ellipse, fill, select |
+| Wheel / `Shift` + wheel | Scroll vertically / horizontally |
+| `Ctrl` + wheel / `Ctrl` + `0` | Zoom / fit to window |
+| Middle-click or `Space` + drag | Pan the view |
+| Right-click on a layer | Pick a tile or an area |
 
-La molette peut zoomer au lieu de défiler : menu Affichage.
+## Build
 
-## Compiler
-
-Windows 10/11 et SDK .NET 8 ou plus récent :
+With the .NET SDK 8 or later, on Windows:
 
 ```powershell
-dotnet build RPGMakerXP.Modern.sln -c Release
-dotnet test tests/RPGMakerXP.Modern.Tests
-dotnet run --project src/RPGMakerXP.Modern.App
+dotnet build RmxpPlus.sln -c Release
+dotnet test tests/RmxpPlus.Tests
+dotnet run --project src/RmxpPlus.App
 ```
 
-## Langues
-
-L'éditeur existe en français, en anglais et en espagnol : **Fichier → Préférences…** (Ctrl+,). Le changement est immédiat. Au premier lancement, il suit la langue de Windows.
-
-Le français est écrit dans le code (`L.T("…")`, `L.F($"…")`, ou `{l:T '…'}` dans le XAML) et sert de clé. Les traductions sont dans `src/RPGMakerXP.Modern.Core/Localization/en.json` et `es.json` ; un test signale tout texte oublié. Pour ajouter une langue : un fichier `<code>.json` et une ligne dans `L.Languages`.
-
-## Publier une version
-
-1. Changer `<Version>` dans `src/RPGMakerXP.Modern.App/RPGMakerXP.Modern.App.csproj` (par exemple `1.3.0`).
-2. Créer l'installateur, avec [NSIS 3](https://nsis.sourceforge.io) installé. Il contient .NET et s'installe sans droits administrateur :
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File installer\creer-setup.ps1
-   ```
-3. Le publier sur GitHub. L'étiquette doit être `v` suivi du même numéro, et le fichier garder son nom :
-
-   ```powershell
-   gh release create v1.3.0 dist\RMXP-Plus-Setup-1.3.0.exe --title "RMXP Plus 1.3.0" --notes "Nouveautés…"
-   ```
-
-Au démarrage, l'éditeur lit la dernière version publiée et affiche une bannière sur l'accueil si elle est plus récente. L'installateur téléchargé est comparé à l'empreinte SHA-256 donnée par GitHub avant d'être lancé. Les brouillons et préversions sont ignorés. La recherche se désactive dans **Fichier → Préférences…**.
-
-## Organisation du code
-
-| Dossier | Rôle |
+| Folder | Content |
 |---|---|
-| `Core/RubyMarshal`, `Core/Rgss` | Lecture et écriture Marshal 4.8, `Table`, `Color`, `Tone` |
-| `Core/Services/ProjectStaging` | Modifications en attente et enregistrement atomique de tous les fichiers |
-| `Core/Services/EventCommandList` | Opérations sur les listes de commandes et leurs blocs |
-| `Core/Services/TilePainter` | Outils de dessin et raccord des autotiles |
-| `App/Rendering`, `App/Controls/MapCanvas` | Moteur de rendu et de défilement de la carte |
-| `App/Ui` | Fenêtres, formulaires de commandes, base de données |
+| `src/RmxpPlus.Core` | File formats and editing logic, no UI: Ruby Marshal, RGSS types, events, tiles, project saving |
+| `src/RmxpPlus.App` | WPF application: map renderer, windows, themes, audio |
+| `tests` | Unit tests of the core |
+| `installer` | NSIS script and build script |
 
-Le détail de la dernière refonte et de ses vérifications se trouve dans [CHANGELOG-REFONTE-2026-12.md](CHANGELOG-REFONTE-2026-12.md).
+### Translations
 
-## Limites connues
+French texts are written in the code (`L.T("…")`, `L.F($"…")`, or `{l:T '…'}` in XAML) and used as keys. Other languages are in `src/RmxpPlus.Core/Localization`, and a test reports any missing text. To add a language, create `<code>.json` there and add a line to `L.Languages`.
 
-- L'export produit un `.zip` ; l'archive chiffrée `.rgssad` de RMXP n'est pas prise en charge.
-- Les autotiles animés sont affichés sur leur première image dans l'éditeur.
-- Les documents de `docs/` antérieurs à décembre 2026 décrivent l'ancienne interface.
+### Publish a release
 
-## Licence
+1. Set `<Version>` in `src/RmxpPlus.App/RmxpPlus.App.csproj` and update `CHANGELOG.md`.
+2. Build the installer, with [NSIS 3](https://nsis.sourceforge.io) installed:
 
-Code sous licence [MIT](LICENSE). Police Outfit sous licence [OFL](src/RPGMakerXP.Modern.App/Assets/Fonts/OFL.txt) ; bibliothèques NAudio et NVorbis sous licence MIT.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1
+   ```
+3. Publish it. The tag must be `v` followed by the version, and the file must keep its name:
 
-Projet de fan, sans lien avec Enterbrain. RPG Maker XP et son RTP ne sont pas fournis.
+   ```powershell
+   gh release create v1.3.0 dist\RMXP-Plus-Setup-1.3.0.exe --title "RMXP Plus 1.3.0" --notes "What's new…"
+   ```
+
+The editor checks the downloaded installer against the SHA-256 hash given by GitHub before running it. Drafts and pre-releases are ignored.
+
+## Known limits
+
+- Export creates a `.zip`; the encrypted `.rgssad` archive is not supported.
+- Animated autotiles are shown on their first frame in the editor.
+
+## License
+
+[MIT](LICENSE). The Outfit font is under the [OFL](src/RmxpPlus.App/Assets/Fonts/OFL.txt); NAudio and NVorbis are under the MIT license.
+
+Fan project, not affiliated with Enterbrain. RPG Maker XP and its RTP are not included.

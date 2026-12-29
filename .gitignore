@@ -1,11 +1,11 @@
-# Sorties de compilation
+# Build output
 bin/
 obj/
 
-# Résultats de tests et fichiers propres à chaque poste
+# Test results and per-machine files
 /TestResults
 
-# Installateurs générés
+# Generated installers
 /dist/
 .vs/
 *.user
